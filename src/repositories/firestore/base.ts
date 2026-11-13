@@ -14,6 +14,7 @@ import {
   Timestamp,
   updateDoc,
   serverTimestamp,
+  writeBatch,
   type QueryConstraint,
   type WriteBatch,
 } from '@react-native-firebase/firestore';
@@ -156,6 +157,37 @@ export class FirestoreRepo<T extends BaseEntity, TInput> {
     const snap = await getDocs(q);
     const items = snap.docs.map(d => fromFirestore<T>(d.id, d.data() as Record<string, unknown>));
     return {items, cursor: snap.docs.length === size ? snap.docs[snap.docs.length - 1] : null};
+  }
+
+  /** Everything in the trash, most recently deleted first. */
+  listTrashed(req?: PageRequest) {
+    return this.page([where('isDeleted', '==', true), orderBy('deletedAt', 'desc')], req);
+  }
+
+  /**
+   * Trashed items deleted before `cutoff`: candidates for the automatic cleanup. Ordered newest-first so the query can use the same
+   * composite index as listTrashed (isDeleted, deletedAt desc); the order does not matter for a purge.
+   */
+  listExpired(cutoff: Date, size = 100) {
+    return this.page([where('isDeleted', '==', true), where('deletedAt', '<', Timestamp.fromDate(cutoff)), orderBy('deletedAt', 'desc')], {pageSize: size});
+  }
+
+  /**
+   * Permanently deletes many documents in write batches (max 400 each). The rules only allow deleting notes, tasks and
+   * checklists that are already in the trash, so a batch containing a live item is refused as a whole. The native SDK can resolve
+   * a refused delete without reporting it, so the first document of every batch is re-read from the server and a surviving
+   * document is reported as an error.
+   */
+  async hardDeleteMany(ids: string[]): Promise<void> {
+    for (let i = 0; i < ids.length; i += 400) {
+      const chunk = ids.slice(i, i + 400);
+      const batch = writeBatch(firestoreDb());
+      chunk.forEach(id => batch.delete(this.ref(id)));
+      await batch.commit();
+      const survivor = await getDocFromServer(this.ref(chunk[0]));
+      if (survivor.exists()) throw new Error(`${this.label} items were not deleted. Make sure they are in the trash.`);
+    }
+    if (ids.length) markDataChanged();
   }
 
   /** Incremental pull used by sync: everything changed after `since`, oldest first. */

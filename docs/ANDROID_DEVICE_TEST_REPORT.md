@@ -157,3 +157,23 @@ Light theme and landscape; reminders actually firing (scheduling is M11, only th
 ### Not tested in M8
 Light theme and landscape; the archived-notes search with real archived data; a folder with hundreds of items; the conflict path of the folder delete with two devices (covered by a rules test: a stale item makes the whole batch fail and nothing is detached);
 the search cap (300 items per type) - only exercised in unit tests; offline use. A stray test note titled "Untitled" containing "1." exists in the test account from an earlier M5 test run.
+
+## M9 - Archive and Trash for everything (run 2026-11-14, emulator, live Firestore; dark theme)
+
+| # | Test | Result |
+|---|---|---|
+| 1 | One Trash screen lists notes, tasks, checklists, folders and categories (type icon, title, "Deleted <date> · N days left"); filter chips with counts | Pass |
+| 2 | Restore a folder from Trash; it reappears in Folders | Pass |
+| 3 | Delete forever (category) shows a confirmation ("cannot be undone"), then removes it | Pass |
+| 4 | Filter to Checklists -> "Empty checklists?" confirmation -> only checklists deleted; the task and note stay | Pass |
+| 5 | "Restore all": note and task return to Notes and Tasks | Pass |
+| 6 | Empty state ("Trash is empty ... stay here for N days") | Pass |
+| 7 | Retention setting in Profile (7 / 14 / 30 / 60 / 90 days): Trash text updates, setting persists after a restart | Pass |
+| 8 | Automatic cleanup (dev self-test step): a note trashed "40 days ago" is purged, a note trashed now is kept ("purged 1") | Pass after fix (the first run failed: the query needed an index that did not exist; now uses the existing descending one) |
+| 9 | Full 13-step Firestore self-test on the device | Pass |
+| 10 | Archive a note: leaves All notes, listed in Archive, hidden from search by default, found with the "Archived" chip (labelled "archived") | Pass |
+| 11 | Unarchive from the Archive view | Pass |
+
+### Not tested in M9
+Light theme and landscape; the automatic cleanup running by itself at app start (the same function was exercised through the self-test; the 12-hour throttle and the 5-second start-up delay were not observed over time);
+very large trash (cap 300 items per type is shown, Empty trash deletes in batches of 400 - tested only with a few items); the two-device conflict on restore; offline use.

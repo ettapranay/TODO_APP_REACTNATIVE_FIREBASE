@@ -219,6 +219,58 @@ describe('detaching items from a folder (multi-document batch used by safe folde
   });
 });
 
+describe('trash: restore and permanent deletion (single and batched, as used by Empty trash and the automatic cleanup)', () => {
+  const {writeBatch} = require('firebase/firestore');
+  const trashed = async (db, col, id, create) => {
+    await setDoc(ref(db, col, id), create());
+    await updateDoc(ref(db, col, id), P.softDeletePayload(1, env)); // now version 2, isDeleted true
+  };
+  const seedTrash = async db => {
+    await trashed(db, 'notes', 'n1', () => P.noteCreate({title: 'n'}, env));
+    await trashed(db, 'tasks', 't1', () => P.taskCreate({title: 't'}, env));
+    await trashed(db, 'checklists', 'c1', () => P.checklistCreate({title: 'c'}, env));
+    await trashed(db, 'folders', 'f1', () => P.folderCreate({name: 'f'}, env));
+    await trashed(db, 'categories', 'k1', () => P.categoryCreate({name: 'k'}, env));
+  };
+
+  test('every kind of trashed item can be restored with the version it was trashed at', async () => {
+    const db = alice();
+    await seedTrash(db);
+    for (const [col, id] of [['notes', 'n1'], ['tasks', 't1'], ['checklists', 'c1'], ['folders', 'f1'], ['categories', 'k1']]) {
+      await assertSucceeds(updateDoc(ref(db, col, id), P.restorePayload(2, env)));
+      expect((await getDoc(ref(db, col, id))).data().isDeleted).toBe(false);
+    }
+  });
+
+  test('a batch can permanently delete trashed items of all five kinds at once', async () => {
+    const db = alice();
+    await seedTrash(db);
+    const b = writeBatch(db);
+    for (const [col, id] of [['notes', 'n1'], ['tasks', 't1'], ['checklists', 'c1'], ['folders', 'f1'], ['categories', 'k1']]) b.delete(ref(db, col, id));
+    await assertSucceeds(b.commit());
+    expect((await getDoc(ref(db, 'notes', 'n1'))).exists()).toBe(false);
+    expect((await getDoc(ref(db, 'categories', 'k1'))).exists()).toBe(false);
+  });
+
+  test('a batch that includes a LIVE note, task or checklist is refused as a whole: nothing is deleted', async () => {
+    const db = alice();
+    await seedTrash(db);
+    await setDoc(ref(db, 'notes', 'live'), P.noteCreate({title: 'keep me'}, env));
+    const b = writeBatch(db);
+    b.delete(ref(db, 'notes', 'n1')); // trashed
+    b.delete(ref(db, 'notes', 'live')); // NOT trashed
+    await assertFails(b.commit());
+    expect((await getDoc(ref(db, 'notes', 'n1'))).exists()).toBe(true); // the trashed one survived too (atomic)
+    expect((await getDoc(ref(db, 'notes', 'live'))).exists()).toBe(true);
+  });
+
+  test("another user cannot restore or delete this user's trash", async () => {
+    await seedTrash(alice());
+    await assertFails(updateDoc(ref(bob(), 'notes', 'n1'), P.restorePayload(2, env)));
+    await assertFails(deleteDoc(ref(bob(), 'notes', 'n1')));
+  });
+});
+
 describe('profile and preferences', () => {
   test('profile doc: owner create/update ok, foreign write and bad keys rejected', async () => {
     const p = doc(alice(), 'users/alice');

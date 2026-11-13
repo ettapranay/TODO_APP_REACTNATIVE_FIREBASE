@@ -7,6 +7,7 @@ import {RootNavigator} from './src/navigation/RootNavigator';
 import {useAuthStore} from './src/store/authStore';
 import {useSettingsStore} from './src/store/settingsStore';
 import {useNotesStore} from './src/store/notesStore';
+import {trashService} from './src/services/trash/trashService';
 import {darkTheme, lightTheme} from './src/theme';
 
 export default function App() {
@@ -20,8 +21,19 @@ export default function App() {
     return useAuthStore.getState().start();
   }, []);
 
-  // Never show one user's cached lists to the next user who signs in on this device.
   const uid = useAuthStore(s => s.user?.uid ?? null);
+
+  // Automatic trash cleanup (no server on the free plan): when a user is signed in, remove trashed items older than the
+  // retention period - at most once every 12 hours, silently, and never blocking the UI.
+  const hydrated = useSettingsStore(s => s.hydrated);
+  const retention = useSettingsStore(s => s.trashRetentionDays);
+  useEffect(() => {
+    if (!uid || !hydrated) return;
+    const t = setTimeout(() => void trashService.purgeIfDue(retention), 5000); // let the first screen load first
+    return () => clearTimeout(t);
+  }, [uid, hydrated, retention]);
+
+  // Never show one user's cached lists to the next user who signs in on this device.
   useEffect(() => {
     useNotesStore.getState().reset();
   }, [uid]);

@@ -13,6 +13,7 @@ import {ProfileScreen} from '../screens/settings/ProfileScreen';
 import {NotesListScreen} from '../screens/notes/NotesListScreen';
 import {SearchScreen} from '../screens/search/SearchScreen';
 import {OrganizeScreen} from '../screens/organize/OrganizeScreen';
+import {TrashScreen} from '../screens/trash/TrashScreen';
 import {CollectionDetailScreen} from '../screens/organize/CollectionDetailScreen';
 import {TasksScreen} from '../screens/tasks/TasksScreen';
 import {TaskDetailScreen} from '../screens/tasks/TaskDetailScreen';
@@ -62,6 +63,7 @@ export function RootNavigator() {
       <MainStack.Screen name="Calendar" component={CalendarScreen} options={{headerShown: false}} />
       <MainStack.Screen name="Search" component={SearchScreen} options={{headerShown: false, animation: 'fade'}} />
       <MainStack.Screen name="Organize" component={OrganizeScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="Trash" component={TrashScreen} options={{headerShown: false}} />
       <MainStack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{headerShown: false}} />
       <MainStack.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile & settings'}} />
     </MainStack.Navigator>

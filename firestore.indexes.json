@@ -1,6 +1,8 @@
 {
   "indexes": [
-    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "checklists", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "deletedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "folders", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "deletedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "categories", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "deletedAt", "order": "DESCENDING"}]},    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
     {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "folderId", "order": "ASCENDING"}, {"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
     {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "categoryId", "order": "ASCENDING"}, {"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
     {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},

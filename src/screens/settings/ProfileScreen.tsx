@@ -10,6 +10,7 @@ import {authService} from '../../services/auth/authService';
 import {useAuthStore} from '../../store/authStore';
 import {useSettingsStore, type ThemeMode} from '../../store/settingsStore';
 import {friendlyError} from '../../utils/firebaseErrors';
+import {RETENTION_OPTIONS} from '../../utils/trash';
 import {profileSchema, type ProfileForm} from '../../utils/validation';
 
 export function ProfileScreen() {
@@ -20,6 +21,8 @@ export function ProfileScreen() {
   const {themeMode, setThemeMode} = useSettingsStore();
   const moveCompleted = useSettingsStore(s => s.moveCompletedChecklistItems);
   const setMoveCompleted = useSettingsStore(s => s.setMoveCompletedChecklistItems);
+  const retention = useSettingsStore(s => s.trashRetentionDays);
+  const setRetention = useSettingsStore(s => s.setTrashRetentionDays);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const {control, handleSubmit, formState: {isSubmitting, isDirty}} = useForm<ProfileForm>({
@@ -75,6 +78,16 @@ export function ProfileScreen() {
           title="Move completed items to the bottom"
           description="Default for new checklists"
           right={() => <Switch value={moveCompleted} onValueChange={setMoveCompleted} testID="pref-move-completed" />}
+        />
+
+        <Text variant="titleMedium" style={{marginTop: 24, marginBottom: 4}}>Trash</Text>
+        <Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant, marginBottom: 8}}>
+          Deleted items are removed for good after this many days (7, 14, 30, 60 or 90).
+        </Text>
+        <SegmentedButtons
+          value={String(retention)}
+          onValueChange={v => setRetention(Number(v))}
+          buttons={RETENTION_OPTIONS.map(d => ({value: String(d), label: String(d), testID: `retention-${d}`, accessibilityLabel: `${d} days`}))}
         />
 
         {__DEV__ && (

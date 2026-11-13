@@ -73,7 +73,7 @@ export function HomeScreen({navigation}: Props) {
           <Tile id="tile-archive" icon="archive-outline" title="Archive"
             bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Notes', {view: 'archive'})} />
           <Tile id="tile-trash" icon="delete-outline" title="Trash"
-            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Notes', {view: 'trash'})} />
+            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Trash')} />
         </View>
         {pinned.length > 0 && <Text variant="labelLarge" style={[styles.section, {color: theme.colors.primary}]}>Pinned</Text>}
         {pinned.slice(0, 3).map(n => (

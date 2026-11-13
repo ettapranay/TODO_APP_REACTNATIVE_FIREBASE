@@ -13,7 +13,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M6 Checklists | Done (emulator-tested) | CRUD, items add/edit/delete/reorder/complete, progress, move-completed preference, convert to task, duplicate, trash |
 | M7 Tasks | Done (emulator-tested) | CRUD, priority/status, due/start/time, reminder presets, recurrence with atomic completion, subtasks, views (All/Today/Upcoming/Overdue/Important/Completed), calendar |
 | M8 Folders, categories, search | Done (emulator-tested) | Folder/category CRUD + color, assignment from all editors, detail pages, safe delete, local search with filters/suggestions/recent/tags |
-| M9 Archive and trash | Not started | |
+| M9 Archive and trash | Done (emulator-tested) | Unified Trash (5 types), restore / delete forever / empty, retention 7-90 days, automatic cleanup on app start, archive + archived search |
 | M10 Offline SQLite + sync | Not started | |
 | M11 Reminders / notifications | Not started | |
 | M12 UI refinement | Not started | |
@@ -56,3 +56,12 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - **Safe delete policy:** nothing inside is deleted. Items are detached in write batches (version-checked, all-or-nothing per batch of 400); only then is the folder moved to the trash. A conflict aborts before the folder is deleted. Trashed items keep a dangling reference, which the UI treats as "no folder".
 - New composite indexes (22 total now): notes/tasks by (isDeleted, updatedAt), (folderId, isDeleted, updatedAt), (categoryId, isDeleted, updatedAt); checklists by (folderId, isDeleted, updatedAt).
 - Tests: 55 unit tests (search engine: 12) and 26 rules tests (detach batch: 3).
+
+### M9 notes
+- **Soft delete everywhere, one Trash.** Notes, tasks, checklists, folders and categories are only soft-deleted (isDeleted + deletedAt). The Trash screen lists all five, restores (version-checked), deletes forever (confirmation) or empties the trash (per filter).
+  The rules allow permanent deletion of notes / tasks / checklists only when they are already in the trash; a batch containing a live item is refused as a whole (rules test).
+- **Retention:** default 30 days, choices 7 / 14 / 30 / 60 / 90 (stored on the device in the settings store). Days left = deletedAt + retention - now, rounded up; the label and the purge use the same rule (unit-tested).
+- **Automatic cleanup runs on the device** (the free plan has no server / Cloud Functions): 5 seconds after start-up, at most once per 12 hours per user, at most 100 items per type per run; failures (e.g. offline) are ignored and retried at the next start. Cost: up to 5 small queries per run.
+- Archive stays notes-only (as specified): Archive screen, unarchive, archived notes hidden from search unless the Archived chip is on.
+- Indexes (25 total): added (isDeleted, deletedAt desc) for checklists, folders, categories. The expired-items query reuses the descending index (an ascending query would need another one).
+- Tests: 63 unit tests (trash logic: 8) and 30 rules tests (trash: 4).

@@ -21,6 +21,7 @@ export type MainStackParamList = {
   /** `folderId`: start with the search limited to this folder. */
   Search: {folderId?: string} | undefined;
   Organize: {tab?: 'folders' | 'categories'} | undefined;
+  Trash: undefined;
   CollectionDetail: {kind: 'folder' | 'category'; id: string};
   Profile: undefined;
 };
