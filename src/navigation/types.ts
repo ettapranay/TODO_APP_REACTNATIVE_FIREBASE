@@ -18,5 +18,9 @@ export type MainStackParamList = {
   /** `dueDate` (ms) presets the due day of a new task (used by the calendar). */
   TaskEditor: {taskId?: string; dueDate?: number} | undefined;
   Calendar: undefined;
+  /** `folderId`: start with the search limited to this folder. */
+  Search: {folderId?: string} | undefined;
+  Organize: {tab?: 'folders' | 'categories'} | undefined;
+  CollectionDetail: {kind: 'folder' | 'category'; id: string};
   Profile: undefined;
 };

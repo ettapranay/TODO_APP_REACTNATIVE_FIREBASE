@@ -177,6 +177,48 @@ describe('recurring task completion (atomic batch: complete + create next occurr
   });
 });
 
+describe('detaching items from a folder (multi-document batch used by safe folder delete)', () => {
+  const {writeBatch} = require('firebase/firestore');
+  const seed = async db => {
+    await setDoc(ref(db, 'notes', 'n1'), P.noteCreate({title: 'a', folderId: 'f1'}, env));
+    await setDoc(ref(db, 'tasks', 't1'), P.taskCreate({title: 'b', folderId: 'f1'}, env));
+    await setDoc(ref(db, 'checklists', 'c1'), P.checklistCreate({title: 'c', folderId: 'f1'}, env));
+  };
+  const detachBatch = (db, versions = {n: 1, t: 1, c: 1}) => {
+    const b = writeBatch(db);
+    b.update(ref(db, 'notes', 'n1'), P.noteUpdate({folderId: null}, versions.n, env));
+    b.update(ref(db, 'tasks', 't1'), P.taskUpdate({folderId: null}, versions.t, env));
+    b.update(ref(db, 'checklists', 'c1'), P.checklistUpdate({folderId: null}, versions.c, env));
+    return b;
+  };
+
+  test('detaches a note, a task and a checklist in one batch; content is untouched', async () => {
+    const db = alice();
+    await seed(db);
+    await assertSucceeds(detachBatch(db).commit());
+    const n = (await getDoc(ref(db, 'notes', 'n1'))).data();
+    expect(n.folderId).toBeNull();
+    expect(n.title).toBe('a');
+    expect(n.version).toBe(2);
+    expect((await getDoc(ref(db, 'tasks', 't1'))).data().folderId).toBeNull();
+    expect((await getDoc(ref(db, 'checklists', 'c1'))).data().folderId).toBeNull();
+  });
+
+  test('if any item changed meanwhile the whole batch is refused and nothing is detached', async () => {
+    const db = alice();
+    await seed(db);
+    await assertSucceeds(updateDoc(ref(db, 'tasks', 't1'), P.taskUpdate({title: 'edited elsewhere'}, 1, env))); // task now v2
+    await assertFails(detachBatch(db, {n: 1, t: 1, c: 1}).commit());
+    expect((await getDoc(ref(db, 'notes', 'n1'))).data().folderId).toBe('f1'); // note NOT detached
+    expect((await getDoc(ref(db, 'checklists', 'c1'))).data().folderId).toBe('f1');
+  });
+
+  test('another user cannot detach items', async () => {
+    await seed(alice());
+    await assertFails(detachBatch(bob()).commit());
+  });
+});
+
 describe('profile and preferences', () => {
   test('profile doc: owner create/update ok, foreign write and bad keys rejected', async () => {
     const p = doc(alice(), 'users/alice');

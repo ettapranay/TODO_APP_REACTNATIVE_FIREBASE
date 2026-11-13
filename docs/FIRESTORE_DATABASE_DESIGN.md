@@ -80,8 +80,13 @@ Every list screen uses a bounded, paginated query (default page 30, max 100, `st
 | Sync pull (`changedSince`) | single field `updatedAt` (automatic) |
 
 ## Search (limitation)
-Firestore has no substring/full-text search. Search is implemented locally over the offline SQLite copy (M10) - titles, content,
-checklist items, tags, folder names, task titles/descriptions. Firestore is not queried for text.
+Firestore has no substring/full-text search, so search is done on the device: `searchService` loads the 300 most recently updated notes, tasks and checklists (non-deleted, archived notes included)
+plus all folders and categories, and `src/utils/search.ts` matches them in memory (case/accent-insensitive, every word must match, title > tag > folder > item > content).
+Reads: up to ~900 per load; the corpus is cached for 5 minutes and until the app writes data. Items older than the 300 most recent per type are not found until milestone M10 stores everything locally (SQLite).
+Recent searches are kept on the device only (AsyncStorage), never in Firestore.
 
+## Folders and categories - delete policy
+Deleting a folder or category never deletes content. Every note / task / checklist that references it is first updated (field = null, version + 1) in version-checked write batches; only then is the folder itself soft-deleted.
+If an item was changed on another device in the meantime the batch is refused and the folder is not deleted (nothing is lost, the user can retry). Items already in the trash keep a dangling id which the UI shows as "no folder".
 ## Free-tier considerations
 Bounded page sizes, no always-on listeners, local-first reads (M10), batched writes where possible. Details in `FIREBASE_FREE_TIER_GUIDE.md` (to be written).

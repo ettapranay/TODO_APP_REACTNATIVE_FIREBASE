@@ -22,6 +22,10 @@ export function noteBackground(color: string, dark: boolean, fallback: string): 
   return (dark ? c?.dark : c?.light) ?? fallback;
 }
 
+// Saturated colours for folders and categories (stored as '#RRGGBB'; 'default' = neutral grey).
+export const ORG_COLORS = ['#9E9E9E', '#E53935', '#FB8C00', '#FDD835', '#43A047', '#00897B', '#1E88E5', '#8E24AA', '#D81B60', '#6D4C41'];
+export const orgColor = (c: string | undefined | null) => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : ORG_COLORS[0]);
+
 // Text / highlight colours offered by the editor toolbar.
 export const TEXT_COLORS = ['#000000', '#D32F2F', '#EF6C00', '#F9A825', '#2E7D32', '#00796B', '#1565C0', '#6A1B9A', '#AD1457', '#757575'];
 export const HIGHLIGHT_COLORS = ['#FFF176', '#FFCC80', '#EF9A9A', '#A5D6A7', '#80DEEA', '#90CAF9', '#CE93D8', '#F48FB1', '#E0E0E0'];

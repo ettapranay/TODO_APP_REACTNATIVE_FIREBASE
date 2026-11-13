@@ -4,7 +4,7 @@ import type {Task, TaskInput, TaskStatus} from '../../models/task';
 import {ConflictError, type PageRequest} from '../../models/common';
 import {taskCreate, taskUpdate} from '../payloads';
 import {planCompletion} from '../../utils/recurrence';
-import {env, FirestoreRepo, NotFoundError} from './base';
+import {env, FirestoreRepo, markDataChanged, NotFoundError} from './base';
 
 const ts = (d: Date) => Timestamp.fromDate(d);
 
@@ -47,6 +47,16 @@ export class TasksRepository extends FirestoreRepo<Task, TaskInput> {
   listTrash(page?: PageRequest) {
     return this.page([where('isDeleted', '==', true), orderBy('deletedAt', 'desc')], page);
   }
+  /** Every non-deleted task (open and completed): search corpus. */
+  listAllActive(page?: PageRequest) {
+    return this.page([where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
+  listInFolder(folderId: string, page?: PageRequest) {
+    return this.page([where('folderId', '==', folderId), where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
+  listInCategory(categoryId: string, page?: PageRequest) {
+    return this.page([where('categoryId', '==', categoryId), where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
 
   /**
    * Completes a task. For a recurring task the completion and the creation of the next occurrence happen in ONE atomic
@@ -62,6 +72,7 @@ export class TasksRepository extends FirestoreRepo<Task, TaskInput> {
     if (plan.next && plan.nextId) batch.set(this.ref(plan.nextId), taskCreate(plan.next, env));
     try {
       await batch.commit();
+      markDataChanged();
     } catch (e) {
       const code = (e as {code?: string}).code;
       if (code === 'firestore/permission-denied' || code === 'firestore/not-found') {

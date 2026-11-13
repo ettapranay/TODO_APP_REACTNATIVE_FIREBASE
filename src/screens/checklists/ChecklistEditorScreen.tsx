@@ -1,6 +1,9 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, TextInput, View} from 'react-native';
-import {Appbar, Button, Dialog, Menu, Portal, ProgressBar, Snackbar, Text, useTheme} from 'react-native-paper';
+import {Appbar, Button, Chip, Dialog, Menu, Portal, ProgressBar, Snackbar, Text, useTheme} from 'react-native-paper';
+import {OrgPickerDialog} from '../../components/OrgDialogs';
+import {useOrganization} from '../../hooks/useOrganization';
+import {foldersService, nameOf} from '../../services/organization/organizationService';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -65,6 +68,8 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
   const idRef = useRef<string | null>(initial?.id ?? null);
   const versionRef = useRef(initial?.version ?? 0);
   const folderRef = useRef(initial?.folderId ?? null);
+  const [folderId, setFolderIdState] = useState<string | null>(initial?.folderId ?? null);
+  const org = useOrganization();
   const noteRef = useRef(initial?.noteId ?? null);
   const initialDraft: Draft = {
     title: initial?.title ?? '',
@@ -77,7 +82,7 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
   const [newText, setNewText] = useState('');
   const [reorder, setReorder] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [dlg, setDlg] = useState<'trash' | 'clear' | null>(null);
+  const [dlg, setDlg] = useState<'trash' | 'clear' | 'folder' | null>(null);
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [banner, setBanner] = useState('');
   const addRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -181,6 +186,12 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
     schedule(delay);
   };
 
+  const setFolder = (id: string | null) => {
+    folderRef.current = id;
+    setFolderIdState(id);
+    schedule(100);
+  };
+
   const onAdd = () => {
     try {
       const next = addItem(draftRef.current.items, newText, newId());
@@ -282,6 +293,7 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
           <Menu.Item leadingIcon="check-all" title="Check all" onPress={() => { setMenu(false); update({items: setAllDone(draft.items, true)}, 200); }} />
           <Menu.Item leadingIcon="checkbox-blank-off-outline" title="Uncheck all" onPress={() => { setMenu(false); update({items: setAllDone(draft.items, false)}, 200); }} />
           <Menu.Item leadingIcon="playlist-remove" title="Clear completed" testID="cl-clear-completed" onPress={() => { setMenu(false); setDlg('clear'); }} />
+          <Menu.Item leadingIcon="folder-outline" title="Move to folder…" testID="cl-folder" onPress={() => { setMenu(false); setDlg('folder'); }} />
           <Menu.Item leadingIcon="check-circle-outline" title="Convert to task" testID="cl-convert" onPress={() => { setMenu(false); convertToTask(); }} />
           <Menu.Item leadingIcon="content-copy" title="Duplicate" onPress={() => { setMenu(false); duplicate(); }} />
           <Menu.Item leadingIcon="delete-outline" title="Move to trash" testID="cl-trash" onPress={() => { setMenu(false); setDlg('trash'); }} />
@@ -301,6 +313,11 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
                 style={[styles.title, {color: textColor}]} maxLength={300} testID="cl-title" />
               <TextInput value={draft.description} onChangeText={t => update({description: t})} placeholder="Description (optional)" placeholderTextColor={theme.colors.outline}
                 style={[styles.desc, {color: theme.colors.onSurfaceVariant}]} multiline maxLength={2000} testID="cl-description" />
+              {nameOf(org.folders, folderId) && (
+                <View style={{paddingHorizontal: 16, paddingVertical: 4, flexDirection: 'row'}}>
+                  <Chip compact icon="folder-outline" onPress={() => setDlg('folder')} testID="cl-folder-chip">{nameOf(org.folders, folderId)}</Chip>
+                </View>
+              )}
               <View style={styles.progressBox}>
                 <Text variant="labelLarge" style={{color: theme.colors.primary}} testID="cl-progress">
                   {p.total === 0 ? 'No items yet' : `${p.done}/${p.total} completed · ${p.percent}%`}
@@ -325,6 +342,8 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
         />
       </View>
 
+      <OrgPickerDialog visible={dlg === 'folder'} title="Move to folder" noneLabel="No folder" items={org.folders} value={folderId} onDismiss={() => setDlg(null)} onPick={setFolder}
+        onCreate={async (name, c) => { const id = await foldersService.create({name, color: c}); await org.reload(); return id; }} />
       <Portal>
         <Dialog visible={dlg === 'trash'} onDismiss={() => setDlg(null)}>
           <Dialog.Title>Move to trash?</Dialog.Title>

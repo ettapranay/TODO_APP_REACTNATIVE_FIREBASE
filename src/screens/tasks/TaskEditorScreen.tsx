@@ -12,6 +12,9 @@ import type {Task, TaskInput} from '../../models/task';
 import {tasksService} from '../../services/tasks/tasksService';
 import {FieldRow, pickDateTime} from '../../components/DateTimeField';
 import {RecurrenceDialog} from '../../components/RecurrenceDialog';
+import {OrgPickerDialog} from '../../components/OrgDialogs';
+import {useOrganization} from '../../hooks/useOrganization';
+import {categoriesService, foldersService, nameOf} from '../../services/organization/organizationService';
 import {useKeyboardHeight} from '../../hooks/useKeyboardHeight';
 import {PRIORITIES} from '../../theme/priority';
 import {computeReminder, inferReminderMode, REMINDER_MODES, type ReminderMode} from '../../utils/reminderPresets';
@@ -81,6 +84,8 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
       dueDate: initial?.dueDate ?? (presetDue ? combineDateTime(new Date(presetDue), null) : null),
       reminderAt: initial?.reminderAt ?? null,
       recurrence: initial?.recurrence ?? null,
+      folderId: initial?.folderId ?? null,
+      categoryId: initial?.categoryId ?? null,
       subtasks: initial?.subtasks ?? [],
     }),
     [initial, presetDue],
@@ -100,7 +105,8 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reminderMode, v.dueDate, customReminder]);
 
-  const [dlg, setDlg] = useState<'repeat' | 'reminder' | 'discard' | null>(null);
+  const [dlg, setDlg] = useState<'repeat' | 'reminder' | 'discard' | 'folder' | 'category' | null>(null);
+  const org = useOrganization();
   const [newSub, setNewSub] = useState('');
   const [banner, setBanner] = useState('');
   const [saving, setSaving] = useState(false);
@@ -155,6 +161,8 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
         dueDate: f.dueDate,
         reminderAt: f.reminderAt,
         recurrence: f.recurrence ? {...f.recurrence, until: f.recurrence.until ?? undefined} : null,
+        folderId: f.folderId,
+        categoryId: f.categoryId,
         subtasks: f.subtasks.map(s => ({...s, title: s.title.trim()})),
       };
       if (initial) await tasksService.update(initial, input);
@@ -230,6 +238,11 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
         <FieldRow icon="repeat" label="Repeat" valueText={v.recurrence ? describeRecurrence(v.recurrence) : undefined} placeholder="Does not repeat" error={errors.recurrence?.message as string | undefined}
           onPress={() => setDlg('repeat')} onClear={() => setValue('recurrence', null, {shouldDirty: true, shouldValidate: true})} testID="task-repeat" />
 
+        <FieldRow icon="folder-outline" label="Folder" valueText={nameOf(org.folders, v.folderId) ?? undefined} placeholder="No folder" onPress={() => setDlg('folder')}
+          onClear={() => setValue('folderId', null, {shouldDirty: true})} testID="task-folder" />
+        <FieldRow icon="shape-outline" label="Category" valueText={nameOf(org.categories, v.categoryId) ?? undefined} placeholder="No category" onPress={() => setDlg('category')}
+          onClear={() => setValue('categoryId', null, {shouldDirty: true})} testID="task-category" />
+
         <Divider style={styles.divider} />
         <Text variant="titleSmall" style={styles.section}>Subtasks{v.subtasks.length ? ` · ${subtaskDone}/${v.subtasks.length}` : ''}</Text>
         {v.subtasks.map((s, i) => (
@@ -259,6 +272,12 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
         </View>
       </ScrollView>
 
+      <OrgPickerDialog visible={dlg === 'folder'} title="Folder" noneLabel="No folder" items={org.folders} value={v.folderId} onDismiss={() => setDlg(null)}
+        onPick={id => setValue('folderId', id, {shouldDirty: true})}
+        onCreate={async (name, c) => { const id = await foldersService.create({name, color: c}); await org.reload(); return id; }} />
+      <OrgPickerDialog visible={dlg === 'category'} title="Category" noneLabel="No category" items={org.categories} value={v.categoryId} onDismiss={() => setDlg(null)}
+        onPick={id => setValue('categoryId', id, {shouldDirty: true})}
+        onCreate={async (name, c) => { const id = await categoriesService.create({name, color: c}); await org.reload(); return id; }} />
       <RecurrenceDialog visible={dlg === 'repeat'} value={v.recurrence ? {...v.recurrence, until: v.recurrence.until ?? null} : null} onDismiss={() => setDlg(null)}
         onSave={r => setValue('recurrence', r, {shouldDirty: true, shouldValidate: true})} />
 

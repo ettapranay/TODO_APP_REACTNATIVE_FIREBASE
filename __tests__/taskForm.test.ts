@@ -9,6 +9,8 @@ const ok = (): TaskForm => ({
   dueDate: new Date(2026, 11, 1, 9, 0),
   reminderAt: null,
   recurrence: null,
+  folderId: null,
+  categoryId: null,
   subtasks: [],
 });
 const issues = (v: unknown) => {

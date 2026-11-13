@@ -12,7 +12,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M5 Notes + rich text | Done (emulator-tested) | CRUD, autosave, rich-text editor, pin/archive/trash/duplicate/share/color/tags, plain-text mode. Archive + Trash views included (partly M9) |
 | M6 Checklists | Done (emulator-tested) | CRUD, items add/edit/delete/reorder/complete, progress, move-completed preference, convert to task, duplicate, trash |
 | M7 Tasks | Done (emulator-tested) | CRUD, priority/status, due/start/time, reminder presets, recurrence with atomic completion, subtasks, views (All/Today/Upcoming/Overdue/Important/Completed), calendar |
-| M8 Folders, categories, search | Not started | |
+| M8 Folders, categories, search | Done (emulator-tested) | Folder/category CRUD + color, assignment from all editors, detail pages, safe delete, local search with filters/suggestions/recent/tags |
 | M9 Archive and trash | Not started | |
 | M10 Offline SQLite + sync | Not started | |
 | M11 Reminders / notifications | Not started | |
@@ -47,3 +47,12 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - The calendar shows each task on its stored due date only (it does not project future occurrences) and loads up to 100 tasks per month.
 - Reminders: M7 stores `reminderAt` (presets follow the due date); notification scheduling is M11. Folder / category pickers come with M8.
 - Tests: 43 unit tests (recurrence, views, form validation, reminder presets, checklist, rich text) + 23 rules tests (`tests/rules.test.js`).
+
+### M8 notes
+- **Search = local search over an in-memory corpus** (`src/utils/search.ts`, `src/services/search/searchService.ts`). Firestore cannot search inside text, so the most recent 300 notes, 300 tasks and 300 checklists
+  (non-deleted, archived notes included) are loaded once (up to ~900 reads) and cached for 5 minutes or until the app writes something. Matching is case- and accent-insensitive; every word must match
+  (AND) in title, content, checklist items / subtasks, tags or folder name; title > tag > folder > item > content ranking. Limitation: older items beyond the cap are not searchable until M10 (SQLite copy).
+- **Folders and categories** share one implementation (name + color). Notes, tasks and checklists can be in one folder; notes and tasks can have one category.
+- **Safe delete policy:** nothing inside is deleted. Items are detached in write batches (version-checked, all-or-nothing per batch of 400); only then is the folder moved to the trash. A conflict aborts before the folder is deleted. Trashed items keep a dangling reference, which the UI treats as "no folder".
+- New composite indexes (22 total now): notes/tasks by (isDeleted, updatedAt), (folderId, isDeleted, updatedAt), (categoryId, isDeleted, updatedAt); checklists by (folderId, isDeleted, updatedAt).
+- Tests: 55 unit tests (search engine: 12) and 26 rules tests (detach batch: 3).

@@ -1,7 +1,9 @@
-import {doc, getDoc, orderBy, setDoc, where} from '@react-native-firebase/firestore';
+import {doc, getDoc, orderBy, setDoc, where, writeBatch, type WriteBatch} from '@react-native-firebase/firestore';
 import {Timestamp} from '@react-native-firebase/firestore';
 import {firestoreDb} from '../../services/firebase';
-import type {PageRequest} from '../../models/common';
+import {ConflictError, type PageRequest} from '../../models/common';
+import {notesRepository} from './notesRepository';
+import {tasksRepository} from './tasksRepository';
 import {
   DEFAULT_PREFERENCES,
   type Category,
@@ -25,7 +27,45 @@ import {
   reminderCreate,
   reminderUpdate,
 } from '../payloads';
-import {currentUid, env, FirestoreRepo} from './base';
+import {currentUid, env, FirestoreRepo, markDataChanged} from './base';
+
+const BATCH_LIMIT = 400; // Firestore allows 500 operations per batch
+
+/**
+ * Safe deletion policy for folders and categories: NOTHING inside is deleted. Every note / task / checklist that points at the
+ * folder (or category) is first detached (field set to null, version bumped) in batches; only then is the folder itself moved to
+ * the trash. If an item changed on another device meanwhile, the batch is refused (ConflictError) and the folder is NOT deleted,
+ * so a retry can never lose or orphan data. Items that are already in the trash keep their (now dangling) reference; the UI
+ * treats a missing folder as "no folder".
+ */
+async function detachAll(field: 'folderId' | 'categoryId', id: string): Promise<number> {
+  const patch = {[field]: null} as {folderId?: null; categoryId?: null};
+  const [notes, tasks, lists] = await Promise.all([
+    FirestoreRepo.collectAll(cursor => (field === 'folderId' ? notesRepository.listInFolder(id, {pageSize: 100, cursor}) : notesRepository.listInCategory(id, {pageSize: 100, cursor}))),
+    FirestoreRepo.collectAll(cursor => (field === 'folderId' ? tasksRepository.listInFolder(id, {pageSize: 100, cursor}) : tasksRepository.listInCategory(id, {pageSize: 100, cursor}))),
+    field === 'folderId' ? FirestoreRepo.collectAll(cursor => checklistsRepository.listInFolder(id, {pageSize: 100, cursor})) : Promise.resolve([] as Checklist[]),
+  ]);
+  const ops: ((b: WriteBatch) => void)[] = [
+    ...notes.map(n => (b: WriteBatch) => notesRepository.queueUpdate(b, n.id, patch, n.version)),
+    ...tasks.map(t => (b: WriteBatch) => tasksRepository.queueUpdate(b, t.id, patch, t.version)),
+    ...lists.map(c => (b: WriteBatch) => checklistsRepository.queueUpdate(b, c.id, patch, c.version)),
+  ];
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(firestoreDb());
+    ops.slice(i, i + BATCH_LIMIT).forEach(op => op(batch));
+    try {
+      await batch.commit();
+    } catch (e) {
+      const code = (e as {code?: string}).code;
+      if (code === 'firestore/permission-denied' || code === 'firestore/not-found') {
+        throw new ConflictError('Some items changed while the folder was being removed. Nothing was deleted - please try again.');
+      }
+      throw e;
+    }
+  }
+  markDataChanged();
+  return ops.length;
+}
 
 export class FoldersRepository extends FirestoreRepo<Folder, FolderInput> {
   constructor() {
@@ -33,6 +73,12 @@ export class FoldersRepository extends FirestoreRepo<Folder, FolderInput> {
   }
   listAll(page?: PageRequest) {
     return this.page([where('isDeleted', '==', false), orderBy('name', 'asc')], page ?? {pageSize: 100});
+  }
+  /** Detaches every item from the folder, then trashes the folder. Returns how many items were moved to "no folder". */
+  async deleteSafely(folder: Folder): Promise<number> {
+    const moved = await detachAll('folderId', folder.id);
+    await this.softDelete(folder.id, folder.version);
+    return moved;
   }
 }
 
@@ -43,6 +89,11 @@ export class CategoriesRepository extends FirestoreRepo<Category, CategoryInput>
   listAll(page?: PageRequest) {
     return this.page([where('isDeleted', '==', false), orderBy('name', 'asc')], page ?? {pageSize: 100});
   }
+  async deleteSafely(category: Category): Promise<number> {
+    const moved = await detachAll('categoryId', category.id);
+    await this.softDelete(category.id, category.version);
+    return moved;
+  }
 }
 
 export class ChecklistsRepository extends FirestoreRepo<Checklist, ChecklistInput> {
@@ -51,6 +102,9 @@ export class ChecklistsRepository extends FirestoreRepo<Checklist, ChecklistInpu
   }
   listActive(page?: PageRequest) {
     return this.page([where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
+  listInFolder(folderId: string, page?: PageRequest) {
+    return this.page([where('folderId', '==', folderId), where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
   }
 }
 

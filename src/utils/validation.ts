@@ -43,6 +43,8 @@ export const taskFormSchema = z
     dueDate: z.date().nullable(),
     reminderAt: z.date().nullable(),
     recurrence: recurrenceSchema.nullable(),
+    folderId: z.string().max(64).nullable(),
+    categoryId: z.string().max(64).nullable(),
     subtasks: z.array(z.object({id: z.string(), title: z.string().trim().min(1).max(300), done: z.boolean()})).max(100, 'At most 100 subtasks'),
   })
   .superRefine((v, ctx) => {

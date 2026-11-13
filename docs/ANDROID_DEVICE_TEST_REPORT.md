@@ -135,3 +135,25 @@ date-only due dates would have counted as overdue from midnight (now stored as 2
 ### Not tested in M7
 Light theme and landscape; reminders actually firing (scheduling is M11, only the time is stored); folder / category assignment (M8); a Trash screen for tasks (M9);
 "until" end dates and custom/weekly-with-weekdays repeat in the UI (the logic is unit-tested for these); pagination beyond one page; the conflict path with two devices; offline use.
+
+## M8 - Folders, categories and search (run 2026-11-14, emulator, live Firestore; dark theme)
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Folders & categories screen: empty state, create folder with color, empty-name validation, create second folder, rename | Pass |
+| 2 | Categories tab: empty state, create category | Pass |
+| 3 | Move a note to a folder from the list long-press menu (toast "Moved to ...") | Pass |
+| 4 | Move a note to a folder and a category from the editor menu; chips shown under the title and saved | Pass |
+| 5 | Assign a task folder + category (task form rows); assign a checklist to a folder (editor menu) | Pass |
+| 6 | Folder detail: Work Projects shows its note + task, Personal shows its note + checklist (sections with counts) | Pass |
+| 7 | Search: search within a folder (from folder detail) -> 1 result; clear folder filter -> 5 results | Pass |
+| 8 | Search filters: type (Tasks only -> 4 results), folder (any / none / a folder), tag chip, archived toggle (control present) | Pass (archived toggle not exercised with archived data) |
+| 9 | Search snippets and "matched in title / content / items / tags / folder" labels; completed tasks flagged | Pass |
+| 10 | Search suggestions while typing ("gro" -> "groceries"), empty results screen, tapping a result opens the item | Pass |
+| 11 | Recent searches saved on submit, shown when the box is empty, "Clear history" removes them | Pass |
+| 12 | SAFE FOLDER DELETE: confirmation explains items are kept; folder removed; the note and task that were inside still exist and no longer show the folder; a query on the folder name no longer matches them | Pass |
+| 13 | Category delete (same policy): "2 items kept (now without a category)" | Pass |
+
+### Not tested in M8
+Light theme and landscape; the archived-notes search with real archived data; a folder with hundreds of items; the conflict path of the folder delete with two devices (covered by a rules test: a stale item makes the whole batch fail and nothing is detached);
+the search cap (300 items per type) - only exercised in unit tests; offline use. A stray test note titled "Untitled" containing "1." exists in the test account from an earlier M5 test run.

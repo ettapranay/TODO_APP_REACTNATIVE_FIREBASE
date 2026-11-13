@@ -1,7 +1,10 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, StyleSheet, TextInput, View} from 'react-native';
 import {useKeyboardHeight} from '../../hooks/useKeyboardHeight';
-import {Appbar, Button, Dialog, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
+import {Appbar, Button, Chip, Dialog, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
+import {OrgPickerDialog} from '../../components/OrgDialogs';
+import {useOrganization} from '../../hooks/useOrganization';
+import {categoriesService, foldersService, nameOf} from '../../services/organization/organizationService';
 import {RichText, useBridgeState, useEditorBridge} from '@10play/tentap-editor';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -90,6 +93,9 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
   const archivedRef = useRef(initial?.isArchived ?? false);
   const folderRef = useRef(initial?.folderId ?? null);
   const categoryRef = useRef(initial?.categoryId ?? null);
+  const [folderId, setFolderIdState] = useState<string | null>(initial?.folderId ?? null);
+  const [categoryId, setCategoryIdState] = useState<string | null>(initial?.categoryId ?? null);
+  const org = useOrganization();
 
   // Edge-to-edge: lift the editor + toolbar above the keyboard ourselves; when the keyboard is closed keep the toolbar
   // above the system gesture bar.
@@ -99,7 +105,7 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [banner, setBanner] = useState('');
   const [menu, setMenu] = useState(false);
-  const [dlg, setDlg] = useState<'color' | 'tags' | 'toPlain' | 'trash' | null>(null);
+  const [dlg, setDlg] = useState<'color' | 'tags' | 'toPlain' | 'trash' | 'folder' | 'category' | null>(null);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
@@ -249,6 +255,16 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
     setTagsState(v);
     schedule(100);
   };
+  const setFolder = (v: string | null) => {
+    folderRef.current = v;
+    setFolderIdState(v);
+    schedule(100);
+  };
+  const setCategory = (v: string | null) => {
+    categoryRef.current = v;
+    setCategoryIdState(v);
+    schedule(100);
+  };
   const togglePin = () => {
     pinnedRef.current = !pinnedRef.current;
     setPinnedState(pinnedRef.current);
@@ -316,6 +332,8 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
         <Appbar.Action icon="tag-outline" onPress={() => setDlg('tags')} testID="editor-tags" />
         <Appbar.Action icon="share-variant-outline" onPress={share} testID="editor-share" />
         <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="editor-more" />}>
+          <Menu.Item leadingIcon="folder-outline" title="Move to folder…" testID="editor-folder" onPress={() => { setMenu(false); setDlg('folder'); }} />
+          <Menu.Item leadingIcon="shape-outline" title="Category…" testID="editor-category" onPress={() => { setMenu(false); setDlg('category'); }} />
           <Menu.Item
             leadingIcon="content-copy"
             title="Duplicate"
@@ -353,6 +371,12 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
           returnKeyType="next"
           testID="note-title"
         />
+        {(nameOf(org.folders, folderId) || nameOf(org.categories, categoryId)) && (
+          <View style={styles.orgRow}>
+            {nameOf(org.folders, folderId) && <Chip compact icon="folder-outline" style={styles.orgChip} onPress={() => setDlg('folder')} testID="note-folder-chip">{nameOf(org.folders, folderId)}</Chip>}
+            {nameOf(org.categories, categoryId) && <Chip compact icon="shape-outline" style={styles.orgChip} onPress={() => setDlg('category')} testID="note-category-chip">{nameOf(org.categories, categoryId)}</Chip>}
+          </View>
+        )}
         {!!tags.length && (
           <Text variant="labelMedium" style={[styles.tags, {color: theme.colors.primary}]} testID="note-tags-line">
             {tags.map(t => `#${t}`).join('  ')}
@@ -377,6 +401,10 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
         {format === 'richtext' && <EditorToolbar editor={editor} state={editorState} />}
       </View>
 
+      <OrgPickerDialog visible={dlg === 'folder'} title="Move to folder" noneLabel="No folder" items={org.folders} value={folderId} onDismiss={() => setDlg(null)} onPick={setFolder}
+        onCreate={async (name, c) => { const id = await foldersService.create({name, color: c}); await org.reload(); return id; }} />
+      <OrgPickerDialog visible={dlg === 'category'} title="Category" noneLabel="No category" items={org.categories} value={categoryId} onDismiss={() => setDlg(null)} onPick={setCategory}
+        onCreate={async (name, c) => { const id = await categoriesService.create({name, color: c}); await org.reload(); return id; }} />
       <ColorPickerDialog visible={dlg === 'color'} value={color} onDismiss={() => setDlg(null)} onPick={setColor} />
       <TagsDialog visible={dlg === 'tags'} tags={tags} onDismiss={() => setDlg(null)} onSave={setTags} />
       <Portal>
@@ -410,6 +438,8 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
 
 const styles = StyleSheet.create({
   flex: {flex: 1},
+  orgRow: {flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, paddingBottom: 4},
+  orgChip: {marginRight: 8, marginBottom: 4},
   status: {fontSize: 13, opacity: 0.7},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24},
   title: {fontSize: 24, fontWeight: '600', paddingHorizontal: 16, paddingVertical: 8},

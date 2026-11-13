@@ -15,6 +15,7 @@ import {
   updateDoc,
   serverTimestamp,
   type QueryConstraint,
+  type WriteBatch,
 } from '@react-native-firebase/firestore';
 import {firebaseAuth, firestoreDb} from '../../services/firebase';
 import {ConflictError, NotSignedInError, type BaseEntity, type Page, type PageRequest} from '../../models/common';
@@ -44,6 +45,12 @@ export function fromFirestore<T>(id: string, data: Record<string, unknown>): T {
   };
   return {id, ...(walk(data) as object)} as T;
 }
+
+/** Bumped on every successful write made through the repositories; caches (e.g. the search corpus) compare it to know they are stale. */
+export const dataVersion = {value: 0};
+export const markDataChanged = () => {
+  dataVersion.value += 1;
+};
 
 export const DEFAULT_PAGE_SIZE = 30;
 export const MAX_PAGE_SIZE = 100;
@@ -78,7 +85,25 @@ export class FirestoreRepo<T extends BaseEntity, TInput> {
   async create(input: TInput, opts?: CreateMeta & {id?: string}): Promise<string> {
     const ref = opts?.id ? this.ref(opts.id) : doc(this.col());
     await setDoc(ref, this.build.create(input, env, opts));
+    markDataChanged();
     return ref.id;
+  }
+
+  /** Adds an update to an existing write batch (used for multi-document operations such as detaching a folder). */
+  queueUpdate(batch: WriteBatch, id: string, patch: TInput, expectedVersion: number) {
+    batch.update(this.ref(id), this.build.update(patch, expectedVersion, env));
+  }
+
+  /** Every non-archived/non-deleted-agnostic page loop: reads all pages of `fetch` (capped) into one array. */
+  static async collectAll<T>(fetch: (cursor: unknown | null) => Promise<Page<T>>, cap = 2000): Promise<T[]> {
+    const out: T[] = [];
+    let cursor: unknown | null = null;
+    do {
+      const p: Page<T> = await fetch(cursor);
+      out.push(...p.items);
+      cursor = p.cursor;
+    } while (cursor && out.length < cap);
+    return out;
   }
 
   async get(id: string): Promise<T | null> {
@@ -104,6 +129,7 @@ export class FirestoreRepo<T extends BaseEntity, TInput> {
   async hardDelete(id: string): Promise<void> {
     const ref = this.ref(id);
     await deleteDoc(ref);
+    markDataChanged();
     const after = await getDocFromServer(ref);
     if (after.exists()) throw new Error(`${this.label} was not deleted. Move it to the trash first.`);
   }
@@ -111,6 +137,7 @@ export class FirestoreRepo<T extends BaseEntity, TInput> {
   private async write(id: string, expectedVersion: number, payload: (v: number) => Record<string, unknown>) {
     try {
       await updateDoc(this.ref(id), payload(expectedVersion));
+      markDataChanged();
     } catch (e) {
       if ((e as {code?: string}).code === 'firestore/permission-denied' || (e as {code?: string}).code === 'firestore/not-found') {
         // The rules reject writes whose version is not previous+1. Distinguish "stale" from "missing".

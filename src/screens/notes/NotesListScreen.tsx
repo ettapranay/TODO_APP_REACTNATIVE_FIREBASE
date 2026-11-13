@@ -2,6 +2,9 @@ import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, RefreshControl, SectionList, StyleSheet, View} from 'react-native';
 import {Appbar, Button, Dialog, FAB, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {useNoteList, type NoteView} from '../../hooks/useNoteList';
+import {OrgPickerDialog} from '../../components/OrgDialogs';
+import {useOrganization} from '../../hooks/useOrganization';
+import {foldersService, nameOf} from '../../services/organization/organizationService';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -37,7 +40,8 @@ export function NotesListScreen({navigation, route}: Props) {
   const setSort = useNotesStore(s => s.setSort);
   const setDefaultSort = useSettingsStore(s => s.setDefaultSort);
   const [target, setTarget] = useState<Note | null>(null);
-  const [dlg, setDlg] = useState<'actions' | 'color' | 'tags' | 'forever' | null>(null);
+  const [dlg, setDlg] = useState<'actions' | 'color' | 'tags' | 'forever' | 'folder' | null>(null);
+  const org = useOrganization();
   const [sortMenu, setSortMenu] = useState(false);
   const [toast, setToast] = useState<{text: string; undo?: () => Promise<void>} | null>(null);
 
@@ -87,6 +91,8 @@ export function NotesListScreen({navigation, route}: Props) {
         return guard(() => notesService.restore(n), {text: 'Note restored'});
       case 'deleteForever':
         return setDlg('forever');
+      case 'folder':
+        return setDlg('folder');
       case 'color':
         return setDlg('color');
       case 'tags':
@@ -194,6 +200,16 @@ export function NotesListScreen({navigation, route}: Props) {
         </Dialog>
       </Portal>
       <NoteActionsDialog note={target} visible={dlg === 'actions'} onDismiss={() => setDlg(null)} onAction={onAction} />
+      <OrgPickerDialog
+        visible={dlg === 'folder'}
+        title="Move to folder"
+        noneLabel="No folder"
+        items={org.folders}
+        value={target?.folderId ?? null}
+        onDismiss={() => setDlg(null)}
+        onPick={id => target && guard(() => notesService.update(target.id, {folderId: id}, target.version), {text: id ? `Moved to "${nameOf(org.folders, id) ?? 'folder'}"` : 'Removed from folder'})}
+        onCreate={async (name, c) => { const id = await foldersService.create({name, color: c}); await org.reload(); return id; }}
+      />
       <ColorPickerDialog
         visible={dlg === 'color'}
         value={target?.color ?? 'default'}

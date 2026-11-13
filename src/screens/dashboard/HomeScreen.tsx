@@ -1,5 +1,5 @@
 import React, {useCallback, useState} from 'react';
-import {ScrollView, StyleSheet, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {Appbar, Card, FAB, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
@@ -41,6 +41,10 @@ export function HomeScreen({navigation}: Props) {
         <Text variant="headlineSmall" style={styles.welcome} testID="welcome">
           Welcome{name ? `, ${name}` : ''}
         </Text>
+        <Pressable onPress={() => navigation.navigate('Search')} style={[styles.search, {backgroundColor: theme.colors.surfaceVariant}]} testID="open-search" accessibilityLabel="Search">
+          <MaterialDesignIcons name="magnify" size={24} color={theme.colors.onSurfaceVariant} />
+          <Text style={{marginLeft: 12, color: theme.colors.onSurfaceVariant}}>Search notes, tasks, checklists</Text>
+        </Pressable>
         <View style={styles.tiles}>
           <Tile id="tile-notes" icon="note-text-outline" title="All notes" subtitle={loaded ? `${count}${items.length >= 30 ? '+' : ''} notes` : undefined}
             bg={theme.colors.primaryContainer} fg={theme.colors.onPrimaryContainer} onPress={() => navigation.navigate('Notes')} />
@@ -58,6 +62,12 @@ export function HomeScreen({navigation}: Props) {
             bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Tasks', {view: 'today'})} />
           <Tile id="tile-overdue" icon="alert-circle-outline" title="Overdue"
             bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Tasks', {view: 'overdue'})} />
+        </View>
+        <View style={styles.tiles}>
+          <Tile id="tile-folders" icon="folder-outline" title="Folders"
+            bg={theme.colors.secondaryContainer} fg={theme.colors.onSecondaryContainer} onPress={() => navigation.navigate('Organize', {tab: 'folders'})} />
+          <Tile id="tile-categories" icon="shape-outline" title="Categories"
+            bg={theme.colors.secondaryContainer} fg={theme.colors.onSecondaryContainer} onPress={() => navigation.navigate('Organize', {tab: 'categories'})} />
         </View>
         <View style={styles.tiles}>
           <Tile id="tile-archive" icon="archive-outline" title="Archive"
@@ -96,6 +106,7 @@ export function HomeScreen({navigation}: Props) {
 
 const styles = StyleSheet.create({
   welcome: {marginHorizontal: 20, marginTop: 8, marginBottom: 12},
+  search: {flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 14, paddingHorizontal: 16, height: 48, borderRadius: 24},
   tiles: {flexDirection: 'row', paddingHorizontal: 16, marginBottom: 10, gap: 10},
   tile: {flex: 1, borderRadius: 20},
   tileContent: {paddingVertical: 8},
