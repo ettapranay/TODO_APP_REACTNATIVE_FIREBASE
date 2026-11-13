@@ -110,3 +110,28 @@ Harness note: my first scripted run typed too fast and produced a junk checklist
 ### Not tested in M6
 Light theme and landscape; the global default toggle for "move completed" in Profile (added, not exercised); checklists with hundreds of items (limit 500 enforced in unit tests only);
 conflict-copy path (needs two devices); a Trash screen for checklists (comes with M9, they are soft-deleted today); checklist-as-note-body (`noteId` is reserved, not used yet); offline use.
+
+## M7 - Tasks (run 2026-11-14, emulator, live Firestore; dark theme)
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Tasks screen lists tasks converted from checklists in M6 (subtasks 1/4 with done state kept) | Pass (closes the M6 follow-up) |
+| 2 | New task form: title, priority, due date (native date dialog), due time (native time dialog), reminder preset, repeat Daily, subtasks | Pass |
+| 3 | Saved task card: due label, High flag, repeat icon, subtask count; grouped under "Later" | Pass |
+| 4 | Complete a recurring daily task: toast "Done. Next: Tue, Nov 17, 9:00 AM"; exactly ONE pending occurrence, subtasks reset to 0/2, original appears in Completed | Pass |
+| 5 | Triple rapid tap on the completion circle: only ONE further occurrence created (Nov 17 -> Nov 18); Completed holds exactly 2 | Pass |
+| 6 | Views: Important (high/urgent), Upcoming, Today, Overdue, Completed, All grouped by Overdue / Today / Tomorrow / Later / No due date | Pass |
+| 7 | Task details: fields, subtask toggle persisted (1/2), reminder shifted along with the repeat (Wed 8:00 for due 9:00) | Pass |
+| 8 | Validation: empty title; start date after due date (inline messages); clear bad start date and save | Pass |
+| 9 | Edit title and save; list and calendar show the new title | Pass |
+| 10 | Date-only task due today is under Today and NOT Overdue; task due Nov 10 is Overdue (red) | Pass |
+| 11 | Calendar: correct 7-column month grid (after fix), dot on days with tasks, selected day list, month prev/next, jump to today, + preset to the selected day | Pass |
+| 12 | Complete a non-recurring task ("Task completed" + Undo) and Undo; works within the 6 s snackbar | Pass |
+| 13 | Trash from details (confirmation) | Pass |
+
+Bugs found and fixed during this run: calendar 7th column wrapped to a new row (percentage widths rounded up) and selected-day highlight was square;
+date-only due dates would have counted as overdue from midnight (now stored as 23:59 and verified); two earlier test-script slips (rapid typing, 6 s Undo window) were harness issues, not app defects.
+
+### Not tested in M7
+Light theme and landscape; reminders actually firing (scheduling is M11, only the time is stored); folder / category assignment (M8); a Trash screen for tasks (M9);
+"until" end dates and custom/weekly-with-weekdays repeat in the UI (the logic is unit-tested for these); pagination beyond one page; the conflict path with two devices; offline use.

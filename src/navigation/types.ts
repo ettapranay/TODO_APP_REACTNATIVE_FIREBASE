@@ -1,3 +1,5 @@
+import type {TaskView} from '../utils/taskViews';
+
 export type AuthStackParamList = {
   Onboarding: undefined;
   Login: undefined;
@@ -11,5 +13,10 @@ export type MainStackParamList = {
   NoteEditor: {noteId?: string} | undefined;
   Checklists: undefined;
   ChecklistEditor: {checklistId?: string} | undefined;
+  Tasks: {view?: TaskView} | undefined;
+  TaskDetail: {taskId: string};
+  /** `dueDate` (ms) presets the due day of a new task (used by the calendar). */
+  TaskEditor: {taskId?: string; dueDate?: number} | undefined;
+  Calendar: undefined;
   Profile: undefined;
 };

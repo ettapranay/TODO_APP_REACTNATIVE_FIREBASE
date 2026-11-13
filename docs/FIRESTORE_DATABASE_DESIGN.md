@@ -71,7 +71,8 @@ Every list screen uses a bounded, paginated query (default page 30, max 100, `st
 | Pinned notes | `isDeleted, isArchived, isPinned, updatedAt desc` |
 | Trash (notes, tasks) | `isDeleted, deletedAt desc` |
 | Notes in folder | `folderId, isDeleted, isArchived, updatedAt desc` |
-| Open tasks / due range / overdue | `isDeleted, isCompleted, dueDate` |
+| Open tasks / due range / due from / overdue | `isDeleted, isCompleted, dueDate` |
+| Important tasks (priority in high, urgent) | `isDeleted, isCompleted, priority, dueDate` |
 | Completed tasks | `isDeleted, isCompleted, completedAt desc` |
 | Tasks by status | `isDeleted, status, dueDate` |
 | Checklists, folders, categories | `isDeleted, updatedAt desc` / `isDeleted, name` |

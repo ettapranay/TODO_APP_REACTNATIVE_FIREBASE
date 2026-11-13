@@ -126,6 +126,57 @@ describe('integrity rules', () => {
   });
 });
 
+describe('recurring task completion (atomic batch: complete + create next occurrence)', () => {
+  const {writeBatch} = require('firebase/firestore');
+  const {planCompletion} = require('../src/utils/recurrence');
+  const due = new Date(Date.now() + 86_400_000);
+  const task = {id: 't1', title: 'Water plants', description: '', priority: 'high', startDate: null, dueDate: due, reminderAt: null, recurrence: {freq: 'daily', interval: 1}, folderId: null, categoryId: null, subtasks: [{id: 's', title: 'Fern', done: true}]};
+  const seed = db => setDoc(ref(db, 'tasks', 't1'), P.taskCreate({title: task.title, priority: 'high', dueDate: due, recurrence: task.recurrence, subtasks: task.subtasks}, env));
+  const completionBatch = (db, version = 1) => {
+    const plan = planCompletion(task, new Date());
+    const b = writeBatch(db);
+    b.update(ref(db, 'tasks', 't1'), P.taskUpdate({status: 'completed'}, version, env));
+    b.set(ref(db, 'tasks', plan.nextId), P.taskCreate(plan.next, env));
+    return {b, plan};
+  };
+
+  test('completing creates the next occurrence and marks the original completed', async () => {
+    const db = alice();
+    await seed(db);
+    const {b, plan} = completionBatch(db);
+    await assertSucceeds(b.commit());
+    const done = (await getDoc(ref(db, 'tasks', 't1'))).data();
+    expect(done.status).toBe('completed');
+    expect(done.isCompleted).toBe(true);
+    const next = (await getDoc(ref(db, 'tasks', plan.nextId))).data();
+    expect(next.status).toBe('pending');
+    expect(next.version).toBe(1);
+    expect(next.subtasks[0].done).toBe(false);
+  });
+
+  test('completing the same task a second time is rejected: no duplicate occurrence', async () => {
+    const db = alice();
+    await seed(db);
+    await assertSucceeds(completionBatch(db).b.commit());
+    await assertFails(completionBatch(db).b.commit()); // same version again (double tap / retry / second device)
+  });
+
+  test('a stale completion fails as a whole - the next occurrence is not created either', async () => {
+    const db = alice();
+    await seed(db);
+    await assertSucceeds(updateDoc(ref(db, 'tasks', 't1'), P.taskUpdate({title: 'edited elsewhere'}, 1, env))); // version is now 2
+    const {b, plan} = completionBatch(db, 1);
+    await assertFails(b.commit());
+    expect((await getDoc(ref(db, 'tasks', plan.nextId))).exists()).toBe(false);
+  });
+
+  test('another user cannot complete or spawn tasks in this account', async () => {
+    await seed(alice());
+    const {b} = completionBatch(bob());
+    await assertFails(b.commit());
+  });
+});
+
 describe('profile and preferences', () => {
   test('profile doc: owner create/update ok, foreign write and bad keys rejected', async () => {
     const p = doc(alice(), 'users/alice');

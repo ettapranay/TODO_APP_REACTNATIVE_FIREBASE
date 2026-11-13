@@ -11,6 +11,10 @@ import {ForgotPasswordScreen} from '../screens/auth/ForgotPasswordScreen';
 import {HomeScreen} from '../screens/dashboard/HomeScreen';
 import {ProfileScreen} from '../screens/settings/ProfileScreen';
 import {NotesListScreen} from '../screens/notes/NotesListScreen';
+import {TasksScreen} from '../screens/tasks/TasksScreen';
+import {TaskDetailScreen} from '../screens/tasks/TaskDetailScreen';
+import {TaskEditorScreen} from '../screens/tasks/TaskEditorScreen';
+import {CalendarScreen} from '../screens/tasks/CalendarScreen';
 import {ChecklistsListScreen} from '../screens/checklists/ChecklistsListScreen';
 import {ChecklistEditorScreen} from '../screens/checklists/ChecklistEditorScreen';
 import {NoteEditorScreen} from '../screens/notes/NoteEditorScreen';
@@ -49,6 +53,10 @@ export function RootNavigator() {
       <MainStack.Screen name="NoteEditor" component={NoteEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
       <MainStack.Screen name="Checklists" component={ChecklistsListScreen} options={{headerShown: false}} />
       <MainStack.Screen name="ChecklistEditor" component={ChecklistEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
+      <MainStack.Screen name="Tasks" component={TasksScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="TaskDetail" component={TaskDetailScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="TaskEditor" component={TaskEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
+      <MainStack.Screen name="Calendar" component={CalendarScreen} options={{headerShown: false}} />
       <MainStack.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile & settings'}} />
     </MainStack.Navigator>
   );

@@ -1,0 +1,308 @@
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, View} from 'react-native';
+import {Appbar, Button, Dialog, Divider, HelperText, List, Portal, SegmentedButtons, Snackbar, Text, TextInput, useTheme} from 'react-native-paper';
+import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import {useForm, Controller} from 'react-hook-form';
+import {zodResolver} from '@hookform/resolvers/zod';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import type {MainStackParamList} from '../../navigation/types';
+import {ConflictError} from '../../models/common';
+import type {Task, TaskInput} from '../../models/task';
+import {tasksService} from '../../services/tasks/tasksService';
+import {FieldRow, pickDateTime} from '../../components/DateTimeField';
+import {RecurrenceDialog} from '../../components/RecurrenceDialog';
+import {useKeyboardHeight} from '../../hooks/useKeyboardHeight';
+import {PRIORITIES} from '../../theme/priority';
+import {computeReminder, inferReminderMode, REMINDER_MODES, type ReminderMode} from '../../utils/reminderPresets';
+import {describeRecurrence} from '../../utils/recurrence';
+import {combineDateTime, hasDueTime} from '../../utils/taskViews';
+import {friendlyError} from '../../utils/firebaseErrors';
+import {newId} from '../../utils/id';
+import {taskFormSchema, type TaskForm} from '../../utils/validation';
+
+type Props = NativeStackScreenProps<MainStackParamList, 'TaskEditor'>;
+
+const dateText = (d: Date) => d.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'});
+const timeText = (d: Date) => d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+const dateTimeText = (d: Date) => `${dateText(d)}, ${timeText(d)}`;
+
+export function TaskEditorScreen({route, navigation}: Props) {
+  const taskId = route.params?.taskId;
+  const theme = useTheme();
+  const [task, setTask] = useState<Task | null>(null);
+  const [loading, setLoading] = useState(!!taskId);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!taskId) return;
+    setLoading(true);
+    setError('');
+    try {
+      const t = await tasksService.get(taskId);
+      if (!t) setError('This task no longer exists.');
+      setTask(t);
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [taskId]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (loading) return <View style={[styles.center, {backgroundColor: theme.colors.background}]}><ActivityIndicator /></View>;
+  if (error || (taskId && !task)) {
+    return (
+      <View style={[styles.center, {backgroundColor: theme.colors.background}]}>
+        <Text style={{marginBottom: 12}}>{error || 'Task not found'}</Text>
+        <Button mode="contained" onPress={taskId ? load : () => navigation.goBack()}>{taskId ? 'Retry' : 'Close'}</Button>
+        <Button onPress={() => navigation.goBack()}>Back</Button>
+      </View>
+    );
+  }
+  return <Form initial={task} presetDue={route.params?.dueDate} navigation={navigation} />;
+}
+
+function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue?: number; navigation: Props['navigation']}) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
+  const editing = !!initial;
+
+  const defaults = useMemo<TaskForm>(
+    () => ({
+      title: initial?.title ?? '',
+      description: initial?.description ?? '',
+      priority: initial?.priority ?? 'medium',
+      status: initial?.status ?? 'pending',
+      startDate: initial?.startDate ?? null,
+      dueDate: initial?.dueDate ?? (presetDue ? combineDateTime(new Date(presetDue), null) : null),
+      reminderAt: initial?.reminderAt ?? null,
+      recurrence: initial?.recurrence ?? null,
+      subtasks: initial?.subtasks ?? [],
+    }),
+    [initial, presetDue],
+  );
+  const {control, handleSubmit, watch, setValue, formState: {errors, isDirty, isSubmitting}} = useForm<TaskForm>({
+    resolver: zodResolver(taskFormSchema),
+    defaultValues: defaults,
+  });
+  const v = watch();
+
+  // Reminder: a preset follows the due date; 'custom' keeps an absolute time.
+  const [reminderMode, setReminderMode] = useState<ReminderMode>(() => inferReminderMode(defaults.reminderAt, defaults.dueDate));
+  const [customReminder, setCustomReminder] = useState<Date | null>(defaults.reminderAt);
+  useEffect(() => {
+    const next = computeReminder(reminderMode, v.dueDate, customReminder);
+    if ((next?.getTime() ?? null) !== (v.reminderAt?.getTime() ?? null)) setValue('reminderAt', next, {shouldDirty: true, shouldValidate: !!next});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reminderMode, v.dueDate, customReminder]);
+
+  const [dlg, setDlg] = useState<'repeat' | 'reminder' | 'discard' | null>(null);
+  const [newSub, setNewSub] = useState('');
+  const [banner, setBanner] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [allowLeave, setAllowLeave] = useState(false);
+
+  useEffect(() => {
+    return navigation.addListener('beforeRemove', e => {
+      if (allowLeave || !isDirty) return;
+      e.preventDefault();
+      setDlg('discard');
+    });
+  }, [navigation, allowLeave, isDirty]);
+
+  const leave = () => {
+    setAllowLeave(true);
+    setTimeout(() => navigation.goBack(), 0);
+  };
+
+  const setDue = (d: Date | null) => setValue('dueDate', d, {shouldDirty: true, shouldValidate: true});
+  const pickDueDate = () => pickDateTime('date', v.dueDate ?? new Date(), day => setDue(combineDateTime(day, v.dueDate && hasDueTime(v.dueDate) ? v.dueDate : null)));
+  const pickDueTime = () => {
+    const base = v.dueDate ?? new Date();
+    pickDateTime('time', hasDueTime(base) ? base : new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 0), t => setDue(combineDateTime(base, t)));
+  };
+  const pickStart = () =>
+    pickDateTime('date', v.startDate ?? new Date(), d => setValue('startDate', new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0), {shouldDirty: true, shouldValidate: true}));
+  const pickCustomReminder = () =>
+    pickDateTime('date', customReminder ?? v.dueDate ?? new Date(), day =>
+      pickDateTime('time', customReminder ?? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9, 0), t => {
+        setCustomReminder(combineDateTime(day, t));
+        setReminderMode('custom');
+      }),
+    );
+
+  const addSub = () => {
+    const t = newSub.trim();
+    if (!t) return;
+    if (v.subtasks.length >= 100) return setBanner('A task can have at most 100 subtasks.');
+    setValue('subtasks', [...v.subtasks, {id: newId(), title: t, done: false}], {shouldDirty: true, shouldValidate: true});
+    setNewSub('');
+  };
+
+  const save = handleSubmit(async f => {
+    setSaving(true);
+    try {
+      const input: TaskInput = {
+        title: f.title.trim(),
+        description: f.description,
+        priority: f.priority,
+        status: f.status,
+        startDate: f.startDate,
+        dueDate: f.dueDate,
+        reminderAt: f.reminderAt,
+        recurrence: f.recurrence ? {...f.recurrence, until: f.recurrence.until ?? undefined} : null,
+        subtasks: f.subtasks.map(s => ({...s, title: s.title.trim()})),
+      };
+      if (initial) await tasksService.update(initial, input);
+      else await tasksService.create(input);
+      leave();
+    } catch (e) {
+      setBanner(e instanceof ConflictError ? 'This task was changed elsewhere. Go back and reopen it to see the latest version.' : friendlyError(e));
+    } finally {
+      setSaving(false);
+    }
+  });
+
+  const reminderLabel = REMINDER_MODES.find(m => m.key === reminderMode)?.label ?? '';
+  const reminderText = v.reminderAt ? (reminderMode === 'custom' ? dateTimeText(v.reminderAt) : `${reminderLabel} · ${dateTimeText(v.reminderAt)}`) : undefined;
+  const subtaskDone = v.subtasks.filter(s => s.done).length;
+
+  return (
+    <View style={[styles.flex, {backgroundColor: theme.colors.background}]}>
+      <Appbar.Header statusBarHeight={insets.top}>
+        <Appbar.Action icon="close" onPress={() => navigation.goBack()} testID="task-close" accessibilityLabel="Close" />
+        <Appbar.Content title={editing ? 'Edit task' : 'New task'} />
+        <Button mode="contained" onPress={() => save()} loading={saving || isSubmitting} disabled={saving || isSubmitting} testID="task-save" style={{marginRight: 8}}>Save</Button>
+      </Appbar.Header>
+
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal: 16, paddingBottom: (keyboard || insets.bottom) + 24}} style={styles.flex}>
+        <Controller
+          control={control}
+          name="title"
+          render={({field: {onChange, onBlur, value}}) => (
+            <TextInput mode="outlined" label="Title" value={value} onChangeText={onChange} onBlur={onBlur} error={!!errors.title} maxLength={300} autoFocus={!editing} testID="task-title" style={{marginTop: 8}} />
+          )}
+        />
+        <HelperText type="error" visible={!!errors.title}>{errors.title?.message ?? ' '}</HelperText>
+        <Controller
+          control={control}
+          name="description"
+          render={({field: {onChange, onBlur, value}}) => (
+            <TextInput mode="outlined" label="Description" value={value} onChangeText={onChange} onBlur={onBlur} multiline numberOfLines={3} testID="task-description" />
+          )}
+        />
+
+        <Text variant="titleSmall" style={styles.section}>Priority</Text>
+        <SegmentedButtons
+          value={v.priority}
+          onValueChange={p => setValue('priority', p as TaskForm['priority'], {shouldDirty: true})}
+          buttons={PRIORITIES.map(p => ({value: p.key, label: p.label, testID: `priority-${p.key}`, checkedColor: p.color}))}
+        />
+
+        {editing && (
+          <>
+            <Text variant="titleSmall" style={styles.section}>Status</Text>
+            <SegmentedButtons
+              value={v.status}
+              onValueChange={s => setValue('status', s as TaskForm['status'], {shouldDirty: true})}
+              buttons={[
+                {value: 'pending', label: 'Pending', testID: 'status-pending'},
+                {value: 'in_progress', label: 'In progress', testID: 'status-in_progress'},
+                {value: 'cancelled', label: 'Cancelled', testID: 'status-cancelled'},
+                ...(initial?.status === 'completed' ? [{value: 'completed', label: 'Done', testID: 'status-completed'}] : []),
+              ]}
+            />
+          </>
+        )}
+
+        <Divider style={styles.divider} />
+        <FieldRow icon="calendar-start" label="Start date" valueText={v.startDate ? dateText(v.startDate) : undefined} onPress={pickStart} onClear={() => setValue('startDate', null, {shouldDirty: true, shouldValidate: true})} testID="task-start" />
+        <FieldRow icon="calendar-end" label="Due date" valueText={v.dueDate ? dateText(v.dueDate) : undefined} error={errors.dueDate?.message} onPress={pickDueDate}
+          onClear={() => { setDue(null); }} testID="task-due-date" />
+        <FieldRow icon="clock-outline" label="Due time" placeholder={v.dueDate ? 'No time (all day)' : 'Set a due date first'} valueText={v.dueDate && hasDueTime(v.dueDate) ? timeText(v.dueDate) : undefined}
+          onPress={v.dueDate ? pickDueTime : pickDueDate} onClear={() => v.dueDate && setDue(combineDateTime(v.dueDate, null))} testID="task-due-time" />
+        <FieldRow icon="bell-outline" label="Reminder" valueText={reminderText} error={errors.reminderAt?.message} onPress={() => setDlg('reminder')}
+          onClear={() => setReminderMode('none')} testID="task-reminder" />
+        <FieldRow icon="repeat" label="Repeat" valueText={v.recurrence ? describeRecurrence(v.recurrence) : undefined} placeholder="Does not repeat" error={errors.recurrence?.message as string | undefined}
+          onPress={() => setDlg('repeat')} onClear={() => setValue('recurrence', null, {shouldDirty: true, shouldValidate: true})} testID="task-repeat" />
+
+        <Divider style={styles.divider} />
+        <Text variant="titleSmall" style={styles.section}>Subtasks{v.subtasks.length ? ` · ${subtaskDone}/${v.subtasks.length}` : ''}</Text>
+        {v.subtasks.map((s, i) => (
+          <View key={s.id} style={styles.subRow} testID={`subtask-${i}`}>
+            <Pressable onPress={() => setValue('subtasks', v.subtasks.map(x => (x.id === s.id ? {...x, done: !x.done} : x)), {shouldDirty: true})} hitSlop={8} testID={`subtask-check-${i}`}>
+              <MaterialDesignIcons name={s.done ? 'checkbox-marked' : 'checkbox-blank-outline'} size={24} color={s.done ? theme.colors.primary : theme.colors.onSurfaceVariant} />
+            </Pressable>
+            <RNTextInput
+              value={s.title}
+              onChangeText={t => setValue('subtasks', v.subtasks.map(x => (x.id === s.id ? {...x, title: t} : x)), {shouldDirty: true})}
+              style={[styles.subInput, {color: theme.colors.onSurface}, s.done && styles.subDone]}
+              maxLength={300}
+              testID={`subtask-text-${i}`}
+            />
+            <Pressable onPress={() => setValue('subtasks', v.subtasks.filter(x => x.id !== s.id), {shouldDirty: true, shouldValidate: true})} hitSlop={8} testID={`subtask-delete-${i}`} accessibilityLabel="Delete subtask">
+              <MaterialDesignIcons name="close" size={22} color={theme.colors.onSurfaceVariant} />
+            </Pressable>
+          </View>
+        ))}
+        <View style={styles.subRow}>
+          <MaterialDesignIcons name="plus" size={24} color={theme.colors.onSurfaceVariant} />
+          <RNTextInput value={newSub} onChangeText={setNewSub} onSubmitEditing={addSub} blurOnSubmit={false} returnKeyType="next" placeholder="Add subtask" placeholderTextColor={theme.colors.outline}
+            style={[styles.subInput, {color: theme.colors.onSurface}]} maxLength={300} testID="subtask-add-input" />
+          <Pressable onPress={addSub} hitSlop={8} disabled={!newSub.trim()} testID="subtask-add-button">
+            <MaterialDesignIcons name="check" size={24} color={newSub.trim() ? theme.colors.primary : theme.colors.outline} />
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <RecurrenceDialog visible={dlg === 'repeat'} value={v.recurrence ? {...v.recurrence, until: v.recurrence.until ?? null} : null} onDismiss={() => setDlg(null)}
+        onSave={r => setValue('recurrence', r, {shouldDirty: true, shouldValidate: true})} />
+
+      <Portal>
+        <Dialog visible={dlg === 'reminder'} onDismiss={() => setDlg(null)}>
+          <Dialog.Title>Reminder</Dialog.Title>
+          <Dialog.Content style={{paddingHorizontal: 0}}>
+            {REMINDER_MODES.map(m => (
+              <List.Item
+                key={m.key}
+                title={m.label}
+                testID={`reminder-${m.key}`}
+                disabled={m.key !== 'none' && m.key !== 'custom' && !v.dueDate}
+                description={m.key !== 'none' && m.key !== 'custom' && !v.dueDate ? 'Set a due date first' : undefined}
+                onPress={() => {
+                  setDlg(null);
+                  if (m.key === 'custom') pickCustomReminder();
+                  else setReminderMode(m.key);
+                }}
+                right={p => (reminderMode === m.key ? <List.Icon {...p} icon="check" color={theme.colors.primary} /> : null)}
+              />
+            ))}
+          </Dialog.Content>
+        </Dialog>
+        <Dialog visible={dlg === 'discard'} onDismiss={() => setDlg(null)}>
+          <Dialog.Title>Discard changes?</Dialog.Title>
+          <Dialog.Content><Text>Your edits to this task have not been saved.</Text></Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setDlg(null)}>Keep editing</Button>
+            <Button onPress={() => { setDlg(null); leave(); }} testID="task-discard">Discard</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+      <Snackbar visible={!!banner} onDismiss={() => setBanner('')} duration={6000} action={{label: 'OK', onPress: () => setBanner('')}}>{banner}</Snackbar>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: {flex: 1},
+  center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24},
+  section: {marginTop: 16, marginBottom: 8},
+  divider: {marginVertical: 12},
+  subRow: {flexDirection: 'row', alignItems: 'center', minHeight: 44},
+  subInput: {flex: 1, fontSize: 16, marginHorizontal: 12, paddingVertical: 6},
+  subDone: {textDecorationLine: 'line-through', opacity: 0.55},
+});

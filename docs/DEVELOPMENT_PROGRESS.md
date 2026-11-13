@@ -11,7 +11,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M4 Firestore layer + rules hardening | Done (tested) | Models, payload builders, repositories, hardened rules + indexes deployed; 19 rules tests + 12-step on-device self-test pass |
 | M5 Notes + rich text | Done (emulator-tested) | CRUD, autosave, rich-text editor, pin/archive/trash/duplicate/share/color/tags, plain-text mode. Archive + Trash views included (partly M9) |
 | M6 Checklists | Done (emulator-tested) | CRUD, items add/edit/delete/reorder/complete, progress, move-completed preference, convert to task, duplicate, trash |
-| M7 Tasks | Not started | |
+| M7 Tasks | Done (emulator-tested) | CRUD, priority/status, due/start/time, reminder presets, recurrence with atomic completion, subtasks, views (All/Today/Upcoming/Overdue/Important/Completed), calendar |
 | M8 Folders, categories, search | Not started | |
 | M9 Archive and trash | Not started | |
 | M10 Offline SQLite + sync | Not started | |
@@ -37,3 +37,13 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - "Move completed to bottom" is stored per checklist (`moveCompleted`); the default for new checklists is a local setting (Profile screen).
 - Reordering uses up/down buttons in a reorder mode (no drag-and-drop library; avoids extra native dependencies).
 - Convert to task: ONE task per checklist, items become subtasks (max 100); the checklist is kept.
+
+### M7 notes
+- Recurring completion is ONE atomic Firestore batch: mark the task completed + create the next occurrence with a deterministic id (`<series root>-<next due ms>`).
+  A repeat, double tap or second device fails (version check + existing id) instead of duplicating. Proven in rules tests and on the emulator.
+- The next occurrence is the first due date AFTER now (no pile of past-due copies); start date / reminder shift by the same distance; subtasks reset.
+- Known limitation: after a month-end clamp (31st -> 28th) a monthly series continues from the clamped day. Reopening a completed recurring task does not delete the occurrence already created.
+- A due date without a time is stored as 23:59 so it is not overdue until the day ends. A task deliberately set to exactly 23:59 is displayed as date-only.
+- The calendar shows each task on its stored due date only (it does not project future occurrences) and loads up to 100 tasks per month.
+- Reminders: M7 stores `reminderAt` (presets follow the due date); notification scheduling is M11. Folder / category pickers come with M8.
+- Tests: 43 unit tests (recurrence, views, form validation, reminder presets, checklist, rich text) + 23 rules tests (`tests/rules.test.js`).

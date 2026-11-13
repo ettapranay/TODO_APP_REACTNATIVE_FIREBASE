@@ -1,4 +1,4 @@
-import React, {useCallback} from 'react';
+import React, {useCallback, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
 import {Appbar, Card, FAB, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
@@ -19,6 +19,7 @@ export function HomeScreen({navigation}: Props) {
   useFocusEffect(useCallback(() => void refresh(), [refresh]));
   const recent = [...pinned, ...items].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 5);
   const count = pinned.length + items.length;
+  const [fabOpen, setFabOpen] = useState(false);
 
   const Tile = ({icon, title, subtitle, bg, fg, onPress, id}: {icon: string; title: string; subtitle?: string; bg: string; fg: string; onPress: () => void; id: string}) => (
     <Card mode="contained" style={[styles.tile, {backgroundColor: bg}]} onPress={onPress} testID={id}>
@@ -47,6 +48,18 @@ export function HomeScreen({navigation}: Props) {
             bg={theme.colors.secondaryContainer} fg={theme.colors.onSecondaryContainer} onPress={() => navigation.navigate('Checklists')} />
         </View>
         <View style={styles.tiles}>
+          <Tile id="tile-tasks" icon="check-circle-outline" title="Tasks"
+            bg={theme.colors.tertiaryContainer} fg={theme.colors.onTertiaryContainer} onPress={() => navigation.navigate('Tasks')} />
+          <Tile id="tile-calendar" icon="calendar-month-outline" title="Calendar"
+            bg={theme.colors.tertiaryContainer} fg={theme.colors.onTertiaryContainer} onPress={() => navigation.navigate('Calendar')} />
+        </View>
+        <View style={styles.tiles}>
+          <Tile id="tile-today" icon="calendar-today" title="Today"
+            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Tasks', {view: 'today'})} />
+          <Tile id="tile-overdue" icon="alert-circle-outline" title="Overdue"
+            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Tasks', {view: 'overdue'})} />
+        </View>
+        <View style={styles.tiles}>
           <Tile id="tile-archive" icon="archive-outline" title="Archive"
             bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Notes', {view: 'archive'})} />
           <Tile id="tile-trash" icon="delete-outline" title="Trash"
@@ -64,7 +77,19 @@ export function HomeScreen({navigation}: Props) {
           <NoteCard key={n.id} note={n} onPress={x => navigation.navigate('NoteEditor', {noteId: x.id})} />
         ))}
       </ScrollView>
-      <FAB icon="plus" label="Note" style={styles.fab} onPress={() => navigation.navigate('NoteEditor')} testID="fab-new-note" />
+      <FAB.Group
+        open={fabOpen}
+        visible
+        icon={fabOpen ? 'close' : 'plus'}
+        onStateChange={({open}) => setFabOpen(open)}
+        testID="fab-group"
+        fabStyle={undefined}
+        actions={[
+          {icon: 'note-plus-outline', label: 'Note', onPress: () => navigation.navigate('NoteEditor'), testID: 'fab-new-note'},
+          {icon: 'check-circle-outline', label: 'Task', onPress: () => navigation.navigate('TaskEditor'), testID: 'fab-new-task'},
+          {icon: 'checkbox-multiple-marked-outline', label: 'Checklist', onPress: () => navigation.navigate('ChecklistEditor'), testID: 'fab-new-checklist'},
+        ]}
+      />
     </View>
   );
 }
