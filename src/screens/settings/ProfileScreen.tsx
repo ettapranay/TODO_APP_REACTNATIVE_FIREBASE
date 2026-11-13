@@ -3,6 +3,7 @@ import {View} from 'react-native';
 import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Text, useTheme} from 'react-native-paper';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
+import {runFirestoreSelfTest, type StepResult} from '../../dev/firestoreSelfTest';
 import {FormTextField} from '../../components/FormTextField';
 import {ScreenContainer} from '../../components/ScreenContainer';
 import {authService} from '../../services/auth/authService';
@@ -23,6 +24,15 @@ export function ProfileScreen() {
     resolver: zodResolver(profileSchema),
     values: {displayName},
   });
+
+  const [steps, setSteps] = useState<StepResult[]>([]);
+  const [testing, setTesting] = useState(false);
+  const runSelfTest = async () => {
+    setSteps([]);
+    setTesting(true);
+    await runFirestoreSelfTest(r => setSteps(s => [...s, r]));
+    setTesting(false);
+  };
 
   const save = handleSubmit(async v => {
     if (!user) return;
@@ -57,6 +67,21 @@ export function ProfileScreen() {
             {value: 'system', label: 'System', icon: 'cellphone'},
           ]}
         />
+
+        {__DEV__ && (
+          <View style={{marginTop: 32}}>
+            <Text variant="titleMedium" style={{marginBottom: 8}}>Developer</Text>
+            <Button mode="outlined" icon="database-check" onPress={runSelfTest} loading={testing} disabled={testing} testID="selftest">
+              Run Firestore self-test
+            </Button>
+            {steps.map((s, i) => (
+              <Text key={i} testID="selftest-step" style={{marginTop: 4, color: s.ok ? theme.colors.primary : theme.colors.error}}>
+                {s.ok ? 'PASS' : 'FAIL'} {s.name}{s.detail ? ` - ${s.detail}` : ''}
+              </Text>
+            ))}
+            {steps.length > 0 && !testing && <Text testID="selftest-done" style={{marginTop: 4}}>DONE</Text>}
+          </View>
+        )}
 
         <Button mode="outlined" icon="logout" style={{marginTop: 40}} onPress={() => authService.logout()} testID="logout">
           Log out

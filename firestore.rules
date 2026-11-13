@@ -1,102 +1,192 @@
 rules_version = '2';
 
-// Notes & Tasks - Firestore security rules.
-// Model: every document lives under users/{uid}/...; only the signed-in owner may touch it.
-// Ownership comes from request.auth.uid (never from a client-supplied field).
-// Per-collection validators check types, required fields and allowed keys.
-// Field-level hardening continues in M4 (see docs/FIRESTORE_DATABASE_DESIGN.md).
+// Notes & Tasks - Firestore security rules (M4, hardened).
+//
+// Ownership : every document lives under users/{uid}/...; only the signed-in owner (request.auth.uid == uid) may access it.
+//             The owner is never taken from a client-supplied field.
+// Schema    : each collection has an exact key set, type/length/enum checks (mirrors src/repositories/payloads.ts).
+// Integrity : - `updatedAt` must equal the server time of the write.
+//             - `createdAt` is immutable and may not be in the future.
+//             - `version` must be 1 on create and exactly previous+1 on update (optimistic concurrency; a stale
+//               write from another device is rejected and surfaced to the app as a ConflictError).
+//             - notes / tasks / checklists can only be hard-deleted once they are already in the trash (isDeleted == true).
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
-    function onlyKeys(allowed) { return request.resource.data.keys().hasOnly(allowed); }
-    function hasAll(required) { return request.resource.data.keys().hasAll(required); }
-    function optStr(f, max) { return !(f in request.resource.data) || (request.resource.data[f] is string && request.resource.data[f].size() <= max); }
-    function optBool(f) { return !(f in request.resource.data) || request.resource.data[f] is bool; }
-    function optTs(f) { return !(f in request.resource.data) || request.resource.data[f] == null || request.resource.data[f] is timestamp; }
 
-    // Profile document: users/{uid}
+    function d() { return request.resource.data; }
+    function strMax(f, max) { return d()[f] is string && d()[f].size() <= max; }
+    function strOrNull(f, max) { return d()[f] == null || (d()[f] is string && d()[f].size() <= max); }
+    function tsOrNull(f) { return d()[f] == null || d()[f] is timestamp; }
+    function inList(f, allowed) { return d()[f] is string && d()[f] in allowed; }
+
+    function baseKeys() { return ['createdAt', 'updatedAt', 'version', 'isDeleted', 'deletedAt', 'deviceId']; }
+    function baseRequired() { return ['createdAt', 'updatedAt', 'version', 'isDeleted', 'deletedAt']; }
+
+    function baseValid() {
+      return d().createdAt is timestamp && d().createdAt <= request.time
+        && d().updatedAt == request.time
+        && d().version is int
+        && d().isDeleted is bool
+        && tsOrNull('deletedAt')
+        && (!('deviceId' in d()) || (d().deviceId is string && d().deviceId.size() <= 64));
+    }
+    function createMeta() { return d().version == 1; }
+    function updateMeta() {
+      return d().version == resource.data.version + 1 && d().createdAt == resource.data.createdAt;
+    }
+
+    // ------------------------------------------------------------ users/{uid}
     match /users/{uid} {
       allow read: if isOwner(uid);
-      allow create, update: if isOwner(uid)
-        && onlyKeys(['displayName', 'email', 'createdAt', 'updatedAt'])
-        && optStr('displayName', 80) && optStr('email', 320);
+      allow create: if isOwner(uid)
+        && d().keys().hasOnly(['displayName', 'email', 'createdAt', 'updatedAt'])
+        && d().keys().hasAll(['displayName', 'email', 'createdAt', 'updatedAt'])
+        && strMax('displayName', 80) && strMax('email', 320)
+        && d().createdAt == request.time && d().updatedAt == request.time;
+      allow update: if isOwner(uid)
+        && d().keys().hasOnly(['displayName', 'email', 'createdAt', 'updatedAt'])
+        && strMax('displayName', 80) && strMax('email', 320)
+        && d().createdAt == resource.data.createdAt && d().updatedAt == request.time;
       allow delete: if false;
 
-      match /notes/{noteId} {
-        function validNote() {
-          return onlyKeys(['title', 'content', 'contentFormat', 'color', 'isPinned', 'isArchived',
-                           'isDeleted', 'folderId', 'categoryId', 'tags', 'attachments', 'createdAt',
-                           'updatedAt', 'deletedAt', 'version', 'type', 'deviceId'])
-            && hasAll(['title', 'createdAt', 'updatedAt', 'version'])
-            && optStr('title', 300) && optStr('content', 200000)
-            && optBool('isPinned') && optBool('isArchived') && optBool('isDeleted')
-            && (!('tags' in request.resource.data) || (request.resource.data.tags is list && request.resource.data.tags.size() <= 50))
-            && request.resource.data.version is int
-            && optTs('createdAt') && optTs('updatedAt') && optTs('deletedAt');
+      // ---------------------------------------------------------------- notes
+      match /notes/{id} {
+        function noteKeys() { return ['title', 'content', 'contentFormat', 'color', 'isPinned', 'isArchived', 'folderId', 'categoryId', 'tags']; }
+        function noteValid() {
+          return d().keys().hasOnly(noteKeys().concat(baseKeys()))
+            && d().keys().hasAll(noteKeys().concat(baseRequired()))
+            && strMax('title', 300) && strMax('content', 200000)
+            && inList('contentFormat', ['plain', 'richtext', 'checklist'])
+            && strMax('color', 20)
+            && d().isPinned is bool && d().isArchived is bool
+            && strOrNull('folderId', 64) && strOrNull('categoryId', 64)
+            && d().tags is list && d().tags.size() <= 50
+            && baseValid();
         }
         allow read: if isOwner(uid);
-        allow create: if isOwner(uid) && validNote();
-        allow update: if isOwner(uid) && validNote()
-          && request.resource.data.createdAt == resource.data.createdAt;
-        allow delete: if isOwner(uid);
+        allow create: if isOwner(uid) && noteValid() && createMeta();
+        allow update: if isOwner(uid) && noteValid() && updateMeta();
+        allow delete: if isOwner(uid) && resource.data.isDeleted == true;
       }
 
-      match /tasks/{taskId} {
-        function validTask() {
-          return onlyKeys(['title', 'description', 'priority', 'status', 'isCompleted', 'startDate', 'dueDate',
-                           'reminderAt', 'recurrence', 'folderId', 'categoryId', 'subtasks', 'isDeleted',
-                           'createdAt', 'updatedAt', 'completedAt', 'deletedAt', 'version', 'deviceId'])
-            && hasAll(['title', 'status', 'createdAt', 'updatedAt', 'version'])
-            && optStr('title', 300) && optStr('description', 20000)
-            && request.resource.data.status in ['pending', 'in_progress', 'completed', 'cancelled']
-            && (!('priority' in request.resource.data) || request.resource.data.priority in ['low', 'medium', 'high', 'urgent'])
-            && optBool('isCompleted') && optBool('isDeleted')
-            && request.resource.data.version is int
-            && optTs('dueDate') && optTs('reminderAt') && optTs('createdAt') && optTs('updatedAt') && optTs('completedAt');
+      // ---------------------------------------------------------------- tasks
+      match /tasks/{id} {
+        function taskKeys() {
+          return ['title', 'description', 'priority', 'status', 'isCompleted', 'startDate', 'dueDate', 'reminderAt',
+                  'recurrence', 'folderId', 'categoryId', 'subtasks', 'completedAt'];
+        }
+        function recurrenceValid() {
+          return d().recurrence == null
+            || (d().recurrence is map
+                && d().recurrence.keys().hasOnly(['freq', 'interval', 'unit', 'byWeekday', 'until'])
+                && d().recurrence.keys().hasAll(['freq', 'interval'])
+                && d().recurrence.freq in ['daily', 'weekly', 'monthly', 'yearly', 'custom']
+                && d().recurrence.interval is int && d().recurrence.interval >= 1 && d().recurrence.interval <= 365
+                && (!('unit' in d().recurrence) || d().recurrence.unit in ['day', 'week', 'month', 'year'])
+                && (!('byWeekday' in d().recurrence) || (d().recurrence.byWeekday is list && d().recurrence.byWeekday.size() <= 7))
+                && (!('until' in d().recurrence) || d().recurrence.until == null || d().recurrence.until is timestamp));
+        }
+        function taskValid() {
+          return d().keys().hasOnly(taskKeys().concat(baseKeys()))
+            && d().keys().hasAll(taskKeys().concat(baseRequired()))
+            && strMax('title', 300) && strMax('description', 20000)
+            && inList('priority', ['low', 'medium', 'high', 'urgent'])
+            && inList('status', ['pending', 'in_progress', 'completed', 'cancelled'])
+            && d().isCompleted is bool && d().isCompleted == (d().status == 'completed')
+            && tsOrNull('startDate') && tsOrNull('dueDate') && tsOrNull('reminderAt') && tsOrNull('completedAt')
+            && recurrenceValid()
+            && strOrNull('folderId', 64) && strOrNull('categoryId', 64)
+            && d().subtasks is list && d().subtasks.size() <= 100
+            && baseValid();
         }
         allow read: if isOwner(uid);
-        allow create: if isOwner(uid) && validTask();
-        allow update: if isOwner(uid) && validTask()
-          && request.resource.data.createdAt == resource.data.createdAt;
-        allow delete: if isOwner(uid);
+        allow create: if isOwner(uid) && taskValid() && createMeta();
+        allow update: if isOwner(uid) && taskValid() && updateMeta();
+        allow delete: if isOwner(uid) && resource.data.isDeleted == true;
       }
 
+      // ----------------------------------------------------------- checklists
       match /checklists/{id} {
-        allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && onlyKeys(['title', 'description', 'items', 'noteId', 'taskId', 'hideCompleted', 'isDeleted',
-                       'createdAt', 'updatedAt', 'deletedAt', 'version'])
-          && optStr('title', 300)
-          && (!('items' in request.resource.data) || (request.resource.data.items is list && request.resource.data.items.size() <= 500));
+        function checklistKeys() { return ['title', 'description', 'items', 'moveCompleted', 'noteId', 'folderId']; }
+        function checklistValid() {
+          return d().keys().hasOnly(checklistKeys().concat(baseKeys()))
+            && d().keys().hasAll(checklistKeys().concat(baseRequired()))
+            && strMax('title', 300) && strMax('description', 20000)
+            && d().items is list && d().items.size() <= 500
+            && d().moveCompleted is bool
+            && strOrNull('noteId', 64) && strOrNull('folderId', 64)
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && checklistValid() && createMeta();
+        allow update: if isOwner(uid) && checklistValid() && updateMeta();
+        allow delete: if isOwner(uid) && resource.data.isDeleted == true;
       }
 
+      // ----------------------------------------------- folders and categories
       match /folders/{id} {
-        allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && onlyKeys(['name', 'color', 'isDeleted', 'createdAt', 'updatedAt', 'deletedAt', 'version'])
-          && hasAll(['name']) && optStr('name', 100);
+        function folderValid() {
+          return d().keys().hasOnly(['name', 'color'].concat(baseKeys()))
+            && d().keys().hasAll(['name', 'color'].concat(baseRequired()))
+            && strMax('name', 100) && d().name.size() >= 1 && strMax('color', 20)
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && folderValid() && createMeta();
+        allow update: if isOwner(uid) && folderValid() && updateMeta();
+        allow delete: if isOwner(uid);
       }
-
       match /categories/{id} {
-        allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && onlyKeys(['name', 'color', 'isDeleted', 'createdAt', 'updatedAt', 'deletedAt', 'version'])
-          && hasAll(['name']) && optStr('name', 100);
+        function categoryValid() {
+          return d().keys().hasOnly(['name', 'color'].concat(baseKeys()))
+            && d().keys().hasAll(['name', 'color'].concat(baseRequired()))
+            && strMax('name', 100) && d().name.size() >= 1 && strMax('color', 20)
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && categoryValid() && createMeta();
+        allow update: if isOwner(uid) && categoryValid() && updateMeta();
+        allow delete: if isOwner(uid);
       }
 
+      // ------------------------------------------------------------ reminders
       match /reminders/{id} {
-        allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && onlyKeys(['targetType', 'targetId', 'remindAt', 'repeat', 'snoozedUntil', 'isActive',
-                       'createdAt', 'updatedAt', 'version'])
-          && optTs('remindAt');
+        function reminderKeys() { return ['targetType', 'targetId', 'remindAt', 'snoozedUntil', 'isActive', 'repeatFreq']; }
+        function reminderValid() {
+          return d().keys().hasOnly(reminderKeys().concat(baseKeys()))
+            && d().keys().hasAll(reminderKeys().concat(baseRequired()))
+            && inList('targetType', ['task', 'note']) && strMax('targetId', 64)
+            && d().remindAt is timestamp && tsOrNull('snoozedUntil')
+            && d().isActive is bool
+            && inList('repeatFreq', ['none', 'daily', 'weekly', 'monthly', 'yearly'])
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && reminderValid() && createMeta();
+        allow update: if isOwner(uid) && reminderValid() && updateMeta();
+        allow delete: if isOwner(uid);
       }
 
-      match /settings/{id} {
-        allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && request.resource.data.keys().size() <= 30;
+      // ---------------------------------------------------------- preferences
+      match /settings/preferences {
+        function prefsValid() {
+          return d().keys().hasOnly(['defaultNoteColor', 'defaultSort', 'defaultTaskPriority', 'trashRetentionDays',
+                                     'moveCompletedChecklistItems', 'remindersEnabled', 'defaultSnoozeMinutes', 'updatedAt'])
+            && (!('defaultNoteColor' in d()) || strMax('defaultNoteColor', 20))
+            && (!('defaultSort' in d()) || inList('defaultSort', ['updatedAt', 'createdAt', 'title']))
+            && (!('defaultTaskPriority' in d()) || inList('defaultTaskPriority', ['low', 'medium', 'high', 'urgent']))
+            && (!('trashRetentionDays' in d()) || (d().trashRetentionDays is int && d().trashRetentionDays >= 1 && d().trashRetentionDays <= 365))
+            && (!('moveCompletedChecklistItems' in d()) || d().moveCompletedChecklistItems is bool)
+            && (!('remindersEnabled' in d()) || d().remindersEnabled is bool)
+            && (!('defaultSnoozeMinutes' in d()) || (d().defaultSnoozeMinutes is int && d().defaultSnoozeMinutes >= 1 && d().defaultSnoozeMinutes <= 1440))
+            && d().updatedAt == request.time;
+        }
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && prefsValid();
+        allow delete: if isOwner(uid);
       }
     }
 

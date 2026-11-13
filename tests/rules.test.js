@@ -1,50 +1,144 @@
-// Firestore security-rules tests. Run: npm run test:rules (starts the Firestore emulator).
+// Firestore security-rules tests. They use the app's real payload builders (src/repositories/payloads.ts), so what the app
+// writes is exactly what gets verified against firestore.rules.
+// Run: npx firebase-tools@13.35.1 emulators:exec --only firestore --project to-do-reactnative-project "npx jest -c tests/jest.rules.config.js"
 const fs = require('fs');
 const {initializeTestEnvironment, assertSucceeds, assertFails} = require('@firebase/rules-unit-testing');
-const {doc, setDoc, getDoc, deleteDoc, serverTimestamp, Timestamp} = require('firebase/firestore');
+const {doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp} = require('firebase/firestore');
+const P = require('../src/repositories/payloads');
 
-let env;
+const env = {serverTime: () => serverTimestamp(), toTimestamp: d => Timestamp.fromDate(d)};
+let testEnv;
 beforeAll(async () => {
-  env = await initializeTestEnvironment({
+  testEnv = await initializeTestEnvironment({
     projectId: 'to-do-reactnative-project',
     firestore: {rules: fs.readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8089},
   });
 });
-afterAll(() => env.cleanup());
-beforeEach(() => env.clearFirestore());
+afterAll(() => testEnv.cleanup());
+beforeEach(() => testEnv.clearFirestore());
 
-const alice = () => env.authenticatedContext('alice').firestore();
-const bob = () => env.authenticatedContext('bob').firestore();
-const anon = () => env.unauthenticatedContext().firestore();
-const note = (over = {}) => ({title: 'Hi', content: 'x', version: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over});
+const alice = () => testEnv.authenticatedContext('alice').firestore();
+const bob = () => testEnv.authenticatedContext('bob').firestore();
+const anon = () => testEnv.unauthenticatedContext().firestore();
+const ref = (db, col, id = 'x1') => doc(db, `users/alice/${col}/${id}`);
+const future = () => new Date(Date.now() + 3600_000);
 
-test('smoke write used by the app (settings doc) is allowed for owner', async () => {
-  await assertSucceeds(setDoc(doc(alice(), 'users/alice/settings/smoke'), {hello: 'world', createdAt: serverTimestamp()}));
+describe('payload builders produce documents the rules accept (create, update, soft-delete, restore, hard-delete)', () => {
+  const cases = {
+    notes: {create: () => P.noteCreate({title: 'Hello', tags: ['A', 'a', 'b'], contentFormat: 'richtext', content: '{"v":1}'}, env), patch: () => P.noteUpdate({title: 'Edited', isPinned: true}, 1, env)},
+    tasks: {
+      create: () => P.taskCreate({title: 'T', dueDate: new Date('2030-01-01'), recurrence: {freq: 'weekly', interval: 2, byWeekday: [1, 3]}, subtasks: [{id: 's1', title: 'a', done: false}]}, env),
+      patch: () => P.taskUpdate({status: 'completed'}, 1, env),
+    },
+    checklists: {create: () => P.checklistCreate({title: 'Shop', items: [{id: 'i1', text: 'Milk', done: false, order: 0}]}, env), patch: () => P.checklistUpdate({moveCompleted: true}, 1, env)},
+    folders: {create: () => P.folderCreate({name: 'Work', color: '#112233'}, env), patch: () => P.folderUpdate({name: 'Work 2'}, 1, env)},
+    categories: {create: () => P.categoryCreate({name: 'Urgent'}, env), patch: () => P.categoryUpdate({name: 'Urgent 2'}, 1, env)},
+    reminders: {create: () => P.reminderCreate({targetType: 'task', targetId: 't1', remindAt: future()}, env), patch: () => P.reminderUpdate({isActive: false}, 1, env)},
+  };
+  for (const [col, c] of Object.entries(cases)) {
+    test(col, async () => {
+      const db = alice();
+      await assertSucceeds(setDoc(ref(db, col), c.create()));
+      await assertSucceeds(getDoc(ref(db, col)));
+      await assertSucceeds(updateDoc(ref(db, col), c.patch()));
+      await assertSucceeds(updateDoc(ref(db, col), P.softDeletePayload(2, env)));
+      await assertSucceeds(updateDoc(ref(db, col), P.restorePayload(3, env)));
+      if (['notes', 'tasks', 'checklists'].includes(col)) {
+        await assertFails(deleteDoc(ref(db, col))); // must be in trash first
+        await assertSucceeds(updateDoc(ref(db, col), P.softDeletePayload(4, env)));
+      }
+      await assertSucceeds(deleteDoc(ref(db, col)));
+    });
+  }
 });
-test('owner can create and read a note', async () => {
-  await assertSucceeds(setDoc(doc(alice(), 'users/alice/notes/n1'), note()));
-  await assertSucceeds(getDoc(doc(alice(), 'users/alice/notes/n1')));
+
+describe('ownership and authentication', () => {
+  test('another user cannot read, create, update or delete', async () => {
+    await assertSucceeds(setDoc(ref(alice(), 'notes'), P.noteCreate({title: 'secret'}, env)));
+    await assertFails(getDoc(ref(bob(), 'notes')));
+    await assertFails(setDoc(ref(bob(), 'notes', 'n2'), P.noteCreate({title: 'x'}, env)));
+    await assertFails(updateDoc(ref(bob(), 'notes'), P.noteUpdate({title: 'hacked'}, 1, env)));
+    await assertFails(deleteDoc(ref(bob(), 'notes')));
+    await assertFails(setDoc(ref(bob(), 'tasks'), P.taskCreate({title: 'x'}, env)));
+    await assertFails(setDoc(ref(bob(), 'folders'), P.folderCreate({name: 'x'}, env)));
+  });
+  test('signed-out users have no access', async () => {
+    await assertFails(getDoc(ref(anon(), 'notes')));
+    await assertFails(setDoc(ref(anon(), 'notes'), P.noteCreate({title: 'x'}, env)));
+  });
+  test('paths outside users/{uid} are closed', async () => {
+    await assertFails(setDoc(doc(alice(), 'public/x'), {a: 1}));
+    await assertFails(setDoc(doc(alice(), 'users/alice/unknown/x'), {a: 1}));
+  });
 });
-test('other user cannot read, write or delete', async () => {
-  await assertSucceeds(setDoc(doc(alice(), 'users/alice/notes/n1'), note()));
-  await assertFails(getDoc(doc(bob(), 'users/alice/notes/n1')));
-  await assertFails(setDoc(doc(bob(), 'users/alice/notes/n2'), note()));
-  await assertFails(deleteDoc(doc(bob(), 'users/alice/notes/n1')));
-  await assertFails(setDoc(doc(bob(), 'users/alice/tasks/t1'), {title: 'x', status: 'pending', version: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+
+describe('integrity rules', () => {
+  const baseNote = () => P.noteCreate({title: 'n'}, env);
+
+  test('stale update (wrong version) is rejected - concurrent edit protection', async () => {
+    await setDoc(ref(alice(), 'notes'), baseNote());
+    await assertSucceeds(updateDoc(ref(alice(), 'notes'), P.noteUpdate({title: 'device A'}, 1, env)));
+    await assertFails(updateDoc(ref(alice(), 'notes'), P.noteUpdate({title: 'device B (stale)'}, 1, env)));
+    await assertSucceeds(updateDoc(ref(alice(), 'notes'), P.noteUpdate({title: 'device B (rebased)'}, 2, env)));
+  });
+  test('version must be 1 on create', async () => {
+    await assertFails(setDoc(ref(alice(), 'notes'), {...baseNote(), version: 5}));
+  });
+  test('createdAt is immutable and cannot be in the future', async () => {
+    await assertFails(setDoc(ref(alice(), 'notes'), {...baseNote(), createdAt: Timestamp.fromDate(future())}));
+    await assertSucceeds(setDoc(ref(alice(), 'notes'), P.noteCreate({title: 'offline'}, env, {createdAt: new Date('2024-01-01')})));
+    await assertFails(updateDoc(ref(alice(), 'notes'), {...P.noteUpdate({title: 'x'}, 1, env), createdAt: serverTimestamp()}));
+  });
+  test('updatedAt must be the server time', async () => {
+    await assertFails(setDoc(ref(alice(), 'notes'), {...baseNote(), updatedAt: Timestamp.fromDate(new Date('2020-01-01'))}));
+  });
+  test('unknown fields rejected (create and update)', async () => {
+    await assertFails(setDoc(ref(alice(), 'notes'), {...baseNote(), evil: 1}));
+    await setDoc(ref(alice(), 'notes'), baseNote());
+    await assertFails(updateDoc(ref(alice(), 'notes'), {...P.noteUpdate({title: 'x'}, 1, env), evil: 1}));
+  });
+  test('wrong types, oversize values and bad enums rejected', async () => {
+    const n = baseNote();
+    await assertFails(setDoc(ref(alice(), 'notes'), {...n, title: 5}));
+    await assertFails(setDoc(ref(alice(), 'notes'), {...n, title: 'x'.repeat(301)}));
+    await assertFails(setDoc(ref(alice(), 'notes'), {...n, contentFormat: 'html'}));
+    await assertFails(setDoc(ref(alice(), 'notes'), {...n, tags: new Array(51).fill('t')}));
+    await assertFails(setDoc(ref(alice(), 'notes'), {...n, isPinned: 'yes'}));
+    const t = P.taskCreate({title: 't'}, env);
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, status: 'bogus'}));
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, priority: 'critical'}));
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, isCompleted: true})); // must match status
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, recurrence: {freq: 'hourly', interval: 1}}));
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, recurrence: {freq: 'daily', interval: 0}}));
+    await assertFails(setDoc(ref(alice(), 'checklists'), {...P.checklistCreate({}, env), items: new Array(501).fill({})}));
+  });
+  test('missing required fields rejected', async () => {
+    const {tags, ...withoutTags} = baseNote();
+    await assertFails(setDoc(ref(alice(), 'notes'), withoutTags));
+    await assertFails(setDoc(ref(alice(), 'folders'), {...P.folderCreate({name: 'ok'}, env), name: ''}));
+  });
+  test('builders reject invalid input before it reaches the network', () => {
+    expect(() => P.noteCreate({title: 'x'.repeat(301)}, env)).toThrow();
+    expect(() => P.noteCreate({bogus: 1}, env)).toThrow();
+    expect(() => P.taskCreate({priority: 'nope'}, env)).toThrow();
+    expect(() => P.folderCreate({name: '   '}, env)).toThrow();
+    expect(() => P.noteUpdate({title: 'x'}, 0, env)).toThrow();
+  });
 });
-test('unauthenticated access is denied', async () => {
-  await assertFails(getDoc(doc(anon(), 'users/alice/notes/n1')));
-  await assertFails(setDoc(doc(anon(), 'users/alice/notes/n1'), note()));
-});
-test('unknown fields, bad types and bad enums are rejected', async () => {
-  await assertFails(setDoc(doc(alice(), 'users/alice/notes/n1'), note({evil: 1})));
-  await assertFails(setDoc(doc(alice(), 'users/alice/notes/n1'), note({title: 5})));
-  await assertFails(setDoc(doc(alice(), 'users/alice/tasks/t1'), {title: 'x', status: 'bogus', version: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp()}));
-});
-test('createdAt is immutable on update', async () => {
-  await assertSucceeds(setDoc(doc(alice(), 'users/alice/notes/n1'), note({createdAt: Timestamp.fromMillis(1000)})));
-  await assertFails(setDoc(doc(alice(), 'users/alice/notes/n1'), note({createdAt: Timestamp.fromMillis(2000)})));
-});
-test('paths outside users/{uid} are closed', async () => {
-  await assertFails(setDoc(doc(alice(), 'public/x'), {a: 1}));
+
+describe('profile and preferences', () => {
+  test('profile doc: owner create/update ok, foreign write and bad keys rejected', async () => {
+    const p = doc(alice(), 'users/alice');
+    await assertSucceeds(setDoc(p, {displayName: 'A', email: 'a@x.com', createdAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+    await assertSucceeds(setDoc(p, {displayName: 'B', updatedAt: serverTimestamp()}, {merge: true}));
+    await assertFails(setDoc(p, {isAdmin: true, updatedAt: serverTimestamp()}, {merge: true}));
+    await assertFails(setDoc(doc(bob(), 'users/alice'), {displayName: 'x', email: 'x', createdAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+    await assertFails(deleteDoc(p));
+  });
+  test('preferences validated', async () => {
+    const p = doc(alice(), 'users/alice/settings/preferences');
+    await assertSucceeds(setDoc(p, P.preferencesPayload({defaultSort: 'title', trashRetentionDays: 14}, env), {merge: true}));
+    await assertFails(setDoc(p, {trashRetentionDays: 9999, updatedAt: serverTimestamp()}, {merge: true}));
+    await assertFails(setDoc(doc(alice(), 'users/alice/settings/other'), {a: 1}));
+  });
 });

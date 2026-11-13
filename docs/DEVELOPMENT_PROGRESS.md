@@ -8,7 +8,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M1 Project inspection + Firebase config | Done | CLI project, package `com.pranay.notestasks`, google-services.json in place (git-ignored) |
 | M2 React Native Firebase integration | Done | Auth + Firestore verified on emulator (register, login, write, server read) |
 | M3 Authentication | Done (emulator-tested) | Splash, onboarding, login, register, reset, profile, theme, session persistence. See ANDROID_DEVICE_TEST_REPORT.md |
-| M4 Firestore layer + rules hardening | Not started | Rules written and tested locally (7 tests) and published; per-field hardening pending |
+| M4 Firestore layer + rules hardening | Done (tested) | Models, payload builders, repositories, hardened rules + indexes deployed; 19 rules tests + 12-step on-device self-test pass |
 | M5 Notes + rich text | Not started | |
 | M6 Checklists | Not started | |
 | M7 Tasks | Not started | |

@@ -33,3 +33,24 @@ checklists, folders, search, archive/trash, sync, reminders).
 - Test users `smoketest+...@example.com` and `m3test...@example.com` remain in Firebase Authentication and can be deleted in the console.
 - A LogBox warning toast ("Open debugger to view warnings") appears in dev builds; contents not yet reviewed.
 - Screenshots were captured during the run but are not yet stored in the repo.
+
+## M4 - Firestore layer (run 2026-11-13, emulator, live Firestore project)
+
+Dev-only "Run Firestore self-test" button (Profile screen, `__DEV__` only) runs the real repositories as the signed-in user:
+
+| Step | Result |
+|---|---|
+| create note (version 1, tags normalised) | Pass |
+| update note (version 1 -> 2) | Pass |
+| stale update rejected as ConflictError | Pass |
+| active + pinned queries (composite indexes) | Pass |
+| soft delete -> trash list | Pass |
+| restore note | Pass |
+| create folder, move note, folder query | Pass |
+| create + complete task (recurrence, subtasks), completed query | Pass |
+| due-range / overdue / open task queries | Pass |
+| preferences save/load | Pass |
+| hard delete of a live note is blocked | Pass (after fix: native SDK did not throw, `hardDelete` now verifies against the server) |
+| cleanup of all test data | Pass |
+
+Note: the first run failed the query steps with `failed-precondition` while the newly deployed composite indexes were building (a few minutes); they passed afterwards.

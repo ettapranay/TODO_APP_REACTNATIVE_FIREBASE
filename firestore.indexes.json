@@ -1,14 +1,21 @@
 {
   "indexes": [
-    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [
-      {"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"},
-      {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
-    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [
-      {"fieldPath": "folderId", "order": "ASCENDING"}, {"fieldPath": "isDeleted", "order": "ASCENDING"},
-      {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
-    {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [
-      {"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"},
-      {"fieldPath": "dueDate", "order": "ASCENDING"}]}
+    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"}, {"fieldPath": "title", "order": "ASCENDING"}]},
+    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"}, {"fieldPath": "isPinned", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "deletedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "notes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "folderId", "order": "ASCENDING"}, {"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+
+    {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isCompleted", "order": "ASCENDING"}, {"fieldPath": "dueDate", "order": "ASCENDING"}]},
+    {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isCompleted", "order": "ASCENDING"}, {"fieldPath": "completedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "dueDate", "order": "ASCENDING"}]},
+    {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "deletedAt", "order": "DESCENDING"}]},
+
+    {"collectionGroup": "checklists", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "folders", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "name", "order": "ASCENDING"}]},
+    {"collectionGroup": "categories", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "name", "order": "ASCENDING"}]},
+    {"collectionGroup": "reminders", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isActive", "order": "ASCENDING"}, {"fieldPath": "remindAt", "order": "ASCENDING"}]}
   ],
   "fieldOverrides": []
 }
