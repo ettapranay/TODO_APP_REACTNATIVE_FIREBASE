@@ -84,3 +84,29 @@ orange focus outline and one-line-high editor area; unreadable highlighted text 
 ### Not tested in M5
 Light theme in the editor, landscape, pagination beyond one page (needs >30 notes), italic / strikethrough / H2 / H3 / undo / redo buttons individually,
 copy/paste, conflict-copy path (needs two devices), default note color (no settings UI yet), image/attachment/drawing notes (not implemented), offline use.
+
+## M6 - Checklists (run 2026-11-14, emulator, live Firestore; dark theme)
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Checklists screen empty state, create from empty state / FAB | Pass |
+| 2 | Add items (Enter adds and keeps focus for the next item); title autosaves | Pass |
+| 3 | Spec example: Milk, Rice, Eggs, Bread with Bread ticked shows "1/4 completed · 25%" + progress bar, struck-through item | Pass |
+| 4 | Tick / untick an item; progress updates live | Pass |
+| 5 | Reorder mode: move item up / down | Pass |
+| 6 | Preference "Move completed to bottom" (per checklist, menu): completed items sink, each group keeps its order | Pass |
+| 7 | Edit item text inline; delete item | Pass |
+| 8 | Clear completed (confirmation dialog) | Pass |
+| 9 | Check all / Uncheck all | Pass |
+| 10 | List card: first 3 items, "+N more", progress text and bar; persists after full app restart | Pass |
+| 11 | Duplicate (copy has all items unchecked) | Pass |
+| 12 | Trash from list + Undo | Pass |
+| 13 | Trash from editor menu (confirmation) | Pass |
+| 14 | Opening a new checklist and leaving without typing creates nothing | Pass |
+| 15 | Convert to task from list and from editor: success message; the write (task with subtasks) was accepted by the security rules | Pass for the write; task CONTENT not yet viewed (no Tasks screen until M7) |
+
+Harness note: my first scripted run typed too fast and produced a junk checklist titled "SRice"; re-running at human speed passed. That was a test-script timing issue, not an app defect.
+
+### Not tested in M6
+Light theme and landscape; the global default toggle for "move completed" in Profile (added, not exercised); checklists with hundreds of items (limit 500 enforced in unit tests only);
+conflict-copy path (needs two devices); a Trash screen for checklists (comes with M9, they are soft-deleted today); checklist-as-note-body (`noteId` is reserved, not used yet); offline use.

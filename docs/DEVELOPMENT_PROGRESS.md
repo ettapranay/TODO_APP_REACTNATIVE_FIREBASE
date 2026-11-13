@@ -10,7 +10,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M3 Authentication | Done (emulator-tested) | Splash, onboarding, login, register, reset, profile, theme, session persistence. See ANDROID_DEVICE_TEST_REPORT.md |
 | M4 Firestore layer + rules hardening | Done (tested) | Models, payload builders, repositories, hardened rules + indexes deployed; 19 rules tests + 12-step on-device self-test pass |
 | M5 Notes + rich text | Done (emulator-tested) | CRUD, autosave, rich-text editor, pin/archive/trash/duplicate/share/color/tags, plain-text mode. Archive + Trash views included (partly M9) |
-| M6 Checklists | Not started | |
+| M6 Checklists | Done (emulator-tested) | CRUD, items add/edit/delete/reorder/complete, progress, move-completed preference, convert to task, duplicate, trash |
 | M7 Tasks | Not started | |
 | M8 Folders, categories, search | Not started | |
 | M9 Archive and trash | Not started | |
@@ -31,3 +31,9 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
   The web part is built with Vite into one HTML string: **re-run `npm run build:editor` after changing `editor-web/` or `src/editor/bridges/`**.
 - Android 15 is edge-to-edge: screens add the keyboard height themselves (`src/hooks/useKeyboardHeight.ts`); `KeyboardAvoidingView` does nothing there.
 - Archive and Trash reuse the notes list screen (`view` param). Folders, categories, search, checklists and tasks are still to do.
+
+### M6 notes
+- Checklists are their own collection (`users/{uid}/checklists`), shown on a dedicated screen. Items are embedded (max 500). Pure logic and 9 unit tests: `src/utils/checklist.ts`, `__tests__/checklist.test.ts`.
+- "Move completed to bottom" is stored per checklist (`moveCompleted`); the default for new checklists is a local setting (Profile screen).
+- Reordering uses up/down buttons in a reorder mode (no drag-and-drop library; avoids extra native dependencies).
+- Convert to task: ONE task per checklist, items become subtasks (max 100); the checklist is kept.

@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {View} from 'react-native';
-import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Text, useTheme} from 'react-native-paper';
+import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Switch, Text, useTheme} from 'react-native-paper';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {runFirestoreSelfTest, type StepResult} from '../../dev/firestoreSelfTest';
@@ -18,6 +18,8 @@ export function ProfileScreen() {
   const displayName = useAuthStore(s => s.displayName);
   const setDisplayName = useAuthStore(s => s.setDisplayName);
   const {themeMode, setThemeMode} = useSettingsStore();
+  const moveCompleted = useSettingsStore(s => s.moveCompletedChecklistItems);
+  const setMoveCompleted = useSettingsStore(s => s.setMoveCompletedChecklistItems);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const {control, handleSubmit, formState: {isSubmitting, isDirty}} = useForm<ProfileForm>({
@@ -66,6 +68,13 @@ export function ProfileScreen() {
             {value: 'dark', label: 'Dark', icon: 'weather-night'},
             {value: 'system', label: 'System', icon: 'cellphone'},
           ]}
+        />
+
+        <Text variant="titleMedium" style={{marginTop: 32, marginBottom: 4}}>Checklists</Text>
+        <List.Item
+          title="Move completed items to the bottom"
+          description="Default for new checklists"
+          right={() => <Switch value={moveCompleted} onValueChange={setMoveCompleted} testID="pref-move-completed" />}
         />
 
         {__DEV__ && (

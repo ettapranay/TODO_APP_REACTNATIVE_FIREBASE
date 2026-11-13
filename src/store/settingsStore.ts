@@ -10,19 +10,27 @@ type SettingsState = {
   onboardingSeen: boolean;
   defaultNoteColor: string;
   defaultSort: SortField;
+  moveCompletedChecklistItems: boolean; // default for NEW checklists: completed items sink to the bottom
   hydrate: () => Promise<void>;
   setThemeMode: (m: ThemeMode) => void;
   setOnboardingSeen: () => void;
   setDefaultNoteColor: (c: string) => void;
   setDefaultSort: (s: SortField) => void;
+  setMoveCompletedChecklistItems: (v: boolean) => void;
 };
 
 const KEY = 'settings.v1';
 
-const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaultNoteColor' | 'defaultSort'>) =>
+const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaultNoteColor' | 'defaultSort' | 'moveCompletedChecklistItems'>) =>
   AsyncStorage.setItem(
     KEY,
-    JSON.stringify({themeMode: s.themeMode, onboardingSeen: s.onboardingSeen, defaultNoteColor: s.defaultNoteColor, defaultSort: s.defaultSort}),
+    JSON.stringify({
+      themeMode: s.themeMode,
+      onboardingSeen: s.onboardingSeen,
+      defaultNoteColor: s.defaultNoteColor,
+      defaultSort: s.defaultSort,
+      moveCompletedChecklistItems: s.moveCompletedChecklistItems,
+    }),
   ).catch(() => {});
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -31,6 +39,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   onboardingSeen: false,
   defaultNoteColor: 'default',
   defaultSort: 'updatedAt',
+  moveCompletedChecklistItems: false,
   hydrate: async () => {
     try {
       const raw = await AsyncStorage.getItem(KEY);
@@ -41,6 +50,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           onboardingSeen: !!v.onboardingSeen,
           defaultNoteColor: v.defaultNoteColor ?? 'default',
           defaultSort: v.defaultSort ?? 'updatedAt',
+          moveCompletedChecklistItems: !!v.moveCompletedChecklistItems,
         });
       }
     } catch {
@@ -62,6 +72,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setDefaultSort: defaultSort => {
     set({defaultSort});
+    persist(get());
+  },
+  setMoveCompletedChecklistItems: moveCompletedChecklistItems => {
+    set({moveCompletedChecklistItems});
     persist(get());
   },
 }));

@@ -11,6 +11,8 @@ import {ForgotPasswordScreen} from '../screens/auth/ForgotPasswordScreen';
 import {HomeScreen} from '../screens/dashboard/HomeScreen';
 import {ProfileScreen} from '../screens/settings/ProfileScreen';
 import {NotesListScreen} from '../screens/notes/NotesListScreen';
+import {ChecklistsListScreen} from '../screens/checklists/ChecklistsListScreen';
+import {ChecklistEditorScreen} from '../screens/checklists/ChecklistEditorScreen';
 import {NoteEditorScreen} from '../screens/notes/NoteEditorScreen';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -45,6 +47,8 @@ export function RootNavigator() {
       <MainStack.Screen name="Home" component={HomeScreen} options={{headerShown: false}} />
       <MainStack.Screen name="Notes" component={NotesListScreen} options={{headerShown: false}} />
       <MainStack.Screen name="NoteEditor" component={NoteEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
+      <MainStack.Screen name="Checklists" component={ChecklistsListScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="ChecklistEditor" component={ChecklistEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
       <MainStack.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile & settings'}} />
     </MainStack.Navigator>
   );
