@@ -1,0 +1,47 @@
+import React from 'react';
+import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import type {AuthStackParamList, MainStackParamList} from './types';
+import {useAuthStore} from '../store/authStore';
+import {useSettingsStore} from '../store/settingsStore';
+import {SplashScreen} from '../screens/auth/SplashScreen';
+import {OnboardingScreen} from '../screens/auth/OnboardingScreen';
+import {LoginScreen} from '../screens/auth/LoginScreen';
+import {RegisterScreen} from '../screens/auth/RegisterScreen';
+import {ForgotPasswordScreen} from '../screens/auth/ForgotPasswordScreen';
+import {HomeScreen} from '../screens/dashboard/HomeScreen';
+import {ProfileScreen} from '../screens/settings/ProfileScreen';
+
+const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const MainStack = createNativeStackNavigator<MainStackParamList>();
+
+export function RootNavigator() {
+  const initializing = useAuthStore(s => s.initializing);
+  const user = useAuthStore(s => s.user);
+  const hydrated = useSettingsStore(s => s.hydrated);
+  const onboardingSeen = useSettingsStore(s => s.onboardingSeen);
+
+  if (initializing || !hydrated) return <SplashScreen />;
+
+  if (!user) {
+    return (
+      <AuthStack.Navigator
+        initialRouteName={onboardingSeen ? 'Login' : 'Onboarding'}
+        screenOptions={{headerShown: false, animation: 'slide_from_right'}}>
+        {/* Navigation falls back to the FIRST listed screen when it rebuilds state (e.g. logout after a
+            cold start), so the screen order must put the right entry point first. */}
+        {!onboardingSeen && <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />}
+        <AuthStack.Screen name="Login" component={LoginScreen} />
+        {onboardingSeen && <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />}
+        <AuthStack.Screen name="Register" component={RegisterScreen} />
+        <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      </AuthStack.Navigator>
+    );
+  }
+
+  return (
+    <MainStack.Navigator screenOptions={{animation: 'slide_from_right'}}>
+      <MainStack.Screen name="Home" component={HomeScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile & settings'}} />
+    </MainStack.Navigator>
+  );
+}

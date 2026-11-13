@@ -1,11 +1,27 @@
 # Development Progress
-## Milestones
-- M0 Environment + docs (this step) - done except device-based analysis
-- M1 DB: scripts 001-006 on SQL Server (NotesTasksDB)
-- M2 Backend: ASP.NET Core 8 + ADO.NET + stored procs, JWT auth, Swagger; backend tests
-- M3 Mobile shell: RN + TS, navigation, theme, auth, API layer
-- M4 Notes/checklists/folders/search/archive/trash UI
-- M5 Tasks, recurrence, calendar, reminders + notifications
-- M6 Offline (SQLite + sync queue) and sync endpoint
-- M7 Build APK, install on device/emulator, test, fix
-- M8 Final docs + completion report
+
+Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Auth, Firestore), Firebase project
+`to-do-reactnative-project` (Spark plan). The earlier SQL Server / ASP.NET plan was dropped.
+
+| Milestone | Status | Notes |
+|---|---|---|
+| M1 Project inspection + Firebase config | Done | CLI project, package `com.pranay.notestasks`, google-services.json in place (git-ignored) |
+| M2 React Native Firebase integration | Done | Auth + Firestore verified on emulator (register, login, write, server read) |
+| M3 Authentication | Done (emulator-tested) | Splash, onboarding, login, register, reset, profile, theme, session persistence. See ANDROID_DEVICE_TEST_REPORT.md |
+| M4 Firestore layer + rules hardening | Not started | Rules written and tested locally (7 tests) and published; per-field hardening pending |
+| M5 Notes + rich text | Not started | |
+| M6 Checklists | Not started | |
+| M7 Tasks | Not started | |
+| M8 Folders, categories, search | Not started | |
+| M9 Archive and trash | Not started | |
+| M10 Offline SQLite + sync | Not started | |
+| M11 Reminders / notifications | Not started | |
+| M12 UI refinement | Not started | |
+| M13 Emulator testing | Partial (M3 only) | |
+| M14 Regression + APK | Not started | Release signing keystore not yet configured |
+
+## Build notes
+- Kotlin: Firebase 25 artifacts need the `-Xskip-metadata-version-check` flag (root `android/build.gradle`).
+- Babel: `@babel/plugin-transform-export-namespace-from` is required for Zod 4.
+- Run Gradle from PowerShell inside `android/` (`.\gradlew.bat`).
+- Rules tests: `npx firebase-tools@13.35.1 emulators:exec --only firestore --project to-do-reactnative-project "npx jest -c tests/jest.rules.config.js"` (firebase-tools 15 needs JDK 21).
