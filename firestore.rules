@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// Notes & Tasks - Firestore security rules.
+// Model: every document lives under users/{uid}/...; only the signed-in owner may touch it.
+// Ownership comes from request.auth.uid (never from a client-supplied field).
+// Per-collection validators check types, required fields and allowed keys.
+// Field-level hardening continues in M4 (see docs/FIRESTORE_DATABASE_DESIGN.md).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function onlyKeys(allowed) { return request.resource.data.keys().hasOnly(allowed); }
+    function hasAll(required) { return request.resource.data.keys().hasAll(required); }
+    function optStr(f, max) { return !(f in request.resource.data) || (request.resource.data[f] is string && request.resource.data[f].size() <= max); }
+    function optBool(f) { return !(f in request.resource.data) || request.resource.data[f] is bool; }
+    function optTs(f) { return !(f in request.resource.data) || request.resource.data[f] == null || request.resource.data[f] is timestamp; }
+
+    // Profile document: users/{uid}
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && onlyKeys(['displayName', 'email', 'createdAt', 'updatedAt'])
+        && optStr('displayName', 80) && optStr('email', 320);
+      allow delete: if false;
+
+      match /notes/{noteId} {
+        function validNote() {
+          return onlyKeys(['title', 'content', 'contentFormat', 'color', 'isPinned', 'isArchived',
+                           'isDeleted', 'folderId', 'categoryId', 'tags', 'attachments', 'createdAt',
+                           'updatedAt', 'deletedAt', 'version', 'type', 'deviceId'])
+            && hasAll(['title', 'createdAt', 'updatedAt', 'version'])
+            && optStr('title', 300) && optStr('content', 200000)
+            && optBool('isPinned') && optBool('isArchived') && optBool('isDeleted')
+            && (!('tags' in request.resource.data) || (request.resource.data.tags is list && request.resource.data.tags.size() <= 50))
+            && request.resource.data.version is int
+            && optTs('createdAt') && optTs('updatedAt') && optTs('deletedAt');
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && validNote();
+        allow update: if isOwner(uid) && validNote()
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(uid);
+      }
+
+      match /tasks/{taskId} {
+        function validTask() {
+          return onlyKeys(['title', 'description', 'priority', 'status', 'isCompleted', 'startDate', 'dueDate',
+                           'reminderAt', 'recurrence', 'folderId', 'categoryId', 'subtasks', 'isDeleted',
+                           'createdAt', 'updatedAt', 'completedAt', 'deletedAt', 'version', 'deviceId'])
+            && hasAll(['title', 'status', 'createdAt', 'updatedAt', 'version'])
+            && optStr('title', 300) && optStr('description', 20000)
+            && request.resource.data.status in ['pending', 'in_progress', 'completed', 'cancelled']
+            && (!('priority' in request.resource.data) || request.resource.data.priority in ['low', 'medium', 'high', 'urgent'])
+            && optBool('isCompleted') && optBool('isDeleted')
+            && request.resource.data.version is int
+            && optTs('dueDate') && optTs('reminderAt') && optTs('createdAt') && optTs('updatedAt') && optTs('completedAt');
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && validTask();
+        allow update: if isOwner(uid) && validTask()
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(uid);
+      }
+
+      match /checklists/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && onlyKeys(['title', 'description', 'items', 'noteId', 'taskId', 'hideCompleted', 'isDeleted',
+                       'createdAt', 'updatedAt', 'deletedAt', 'version'])
+          && optStr('title', 300)
+          && (!('items' in request.resource.data) || (request.resource.data.items is list && request.resource.data.items.size() <= 500));
+      }
+
+      match /folders/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && onlyKeys(['name', 'color', 'isDeleted', 'createdAt', 'updatedAt', 'deletedAt', 'version'])
+          && hasAll(['name']) && optStr('name', 100);
+      }
+
+      match /categories/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && onlyKeys(['name', 'color', 'isDeleted', 'createdAt', 'updatedAt', 'deletedAt', 'version'])
+          && hasAll(['name']) && optStr('name', 100);
+      }
+
+      match /reminders/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && onlyKeys(['targetType', 'targetId', 'remindAt', 'repeat', 'snoozedUntil', 'isActive',
+                       'createdAt', 'updatedAt', 'version'])
+          && optTs('remindAt');
+      }
+
+      match /settings/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && request.resource.data.keys().size() <= 30;
+      }
+    }
+
+    // Everything else is closed.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
