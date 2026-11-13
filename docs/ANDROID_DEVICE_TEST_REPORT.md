@@ -54,3 +54,33 @@ Dev-only "Run Firestore self-test" button (Profile screen, `__DEV__` only) runs 
 | cleanup of all test data | Pass |
 
 Note: the first run failed the query steps with `failed-precondition` while the newly deployed composite indexes were building (a few minutes); they passed afterwards.
+
+## M5 - Notes and rich-text editor (run 2026-11-13/14, emulator, live Firestore; dark theme)
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Create a note (title + rich body), autosave ("Saved"), note appears in list with snippet | Pass |
+| 2 | Opening a new note and leaving without typing creates NO record | Pass |
+| 3 | Formatting: bold, centered, font size 24, text color red on selected text | Pass |
+| 4 | Formatting persists after leaving, force-stopping the app and reopening (bold, red, 24px, centered) | Pass |
+| 5 | Heading 1, underline, highlight, bullet list, numbered list; persisted after full restart | Pass (highlighted text made dark for contrast after testing) |
+| 6 | Select all (toolbar) | Pass |
+| 7 | Pin / unpin (Pinned section on list and dashboard) | Pass |
+| 8 | Change note color (card + editor background) | Pass |
+| 9 | Edit tags (normalised to lower case; chips on card) | Pass |
+| 10 | Duplicate (new note "(copy)", unpinned, tags kept) | Pass |
+| 11 | Sort menu (modified / created / A-Z) opens and applies | Pass for applying; ordering with several notes not examined |
+| 12 | Move to trash + Undo snackbar | Pass |
+| 13 | Trash view: Restore; Delete forever with confirmation dialog | Pass |
+| 14 | Archive, Archive view, Unarchive | Pass |
+| 15 | Convert to plain text (warning dialog), edit plain text, persists | Pass |
+| 16 | Share -> Android share sheet shows title + body | Pass (sheet opened; no target app used) |
+| 17 | Trash from editor menu (confirm) | Pass |
+| 18 | Keyboard: toolbar/editor stay above the on-screen keyboard | Pass after fix (Android 15 edge-to-edge does not resize the window) |
+
+Bugs found and fixed during this run: formatting toolbar hidden behind the keyboard; toolbar inside the system gesture area (could not scroll);
+orange focus outline and one-line-high editor area; unreadable highlighted text in dark mode; Zod/Babel and Kotlin build issues earlier.
+
+### Not tested in M5
+Light theme in the editor, landscape, pagination beyond one page (needs >30 notes), italic / strikethrough / H2 / H3 / undo / redo buttons individually,
+copy/paste, conflict-copy path (needs two devices), default note color (no settings UI yet), image/attachment/drawing notes (not implemented), offline use.

@@ -7,5 +7,7 @@ export type AuthStackParamList = {
 
 export type MainStackParamList = {
   Home: undefined;
+  Notes: {view?: 'all' | 'archive' | 'trash'} | undefined;
+  NoteEditor: {noteId?: string} | undefined;
   Profile: undefined;
 };

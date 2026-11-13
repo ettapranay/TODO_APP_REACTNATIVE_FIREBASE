@@ -6,6 +6,7 @@ import {NavigationContainer, DarkTheme as NavDark, DefaultTheme as NavLight} fro
 import {RootNavigator} from './src/navigation/RootNavigator';
 import {useAuthStore} from './src/store/authStore';
 import {useSettingsStore} from './src/store/settingsStore';
+import {useNotesStore} from './src/store/notesStore';
 import {darkTheme, lightTheme} from './src/theme';
 
 export default function App() {
@@ -18,6 +19,12 @@ export default function App() {
     useSettingsStore.getState().hydrate();
     return useAuthStore.getState().start();
   }, []);
+
+  // Never show one user's cached lists to the next user who signs in on this device.
+  const uid = useAuthStore(s => s.user?.uid ?? null);
+  useEffect(() => {
+    useNotesStore.getState().reset();
+  }, [uid]);
 
   const navTheme = {
     ...(dark ? NavDark : NavLight),

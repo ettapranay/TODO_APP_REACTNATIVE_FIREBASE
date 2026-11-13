@@ -2,7 +2,7 @@ import type {BaseEntity} from './common';
 
 /**
  * plain     - `content` is plain text
- * richtext  - `content` is a JSON string, schema in docs/FIRESTORE_DATABASE_DESIGN.md (RichDoc v1)
+ * richtext  - `content` is a TipTap/ProseMirror JSON document serialised as a string (see docs/FIRESTORE_DATABASE_DESIGN.md)
  * checklist - `content` is empty; items live in the linked checklist document
  */
 export type ContentFormat = 'plain' | 'richtext' | 'checklist';

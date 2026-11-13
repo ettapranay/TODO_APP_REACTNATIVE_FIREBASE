@@ -49,10 +49,12 @@ folderId|categoryId, subtasks (list <=100 of `{id, title, done}`).
 remindersEnabled, defaultSnoozeMinutes (1..1440), updatedAt.
 
 ### Rich text content (`contentFormat = 'richtext'`)
-`content` is a JSON string, schema "RichDoc v1" (defined with the editor in M5):
-`{"v":1,"blocks":[{"type":"paragraph|heading1|heading2|heading3|bullet|number","align":"left|center|right","runs":[{"text":"...","b":1,"i":1,"u":1,"s":1,"size":16,"color":"#RRGGBB","hl":"#RRGGBB"}]}]}`.
-Formatting therefore survives save/reload (it is not flattened to plain text).
-
+`content` is a **TipTap / ProseMirror JSON document serialised as a string** (max 200,000 chars), e.g.
+`{"type":"doc","content":[{"type":"heading","attrs":{"level":1,"textAlign":"center"},"content":[{"type":"text","text":"Title","marks":[{"type":"bold"},{"type":"underline"}]}]},{"type":"paragraph","content":[{"type":"text","text":"Hi","marks":[{"type":"textStyle","attrs":{"color":"#D32F2F","fontSize":"24px"}},{"type":"highlight","attrs":{"color":"#FFF176"}}]}]},{"type":"bulletList","content":[...]}]}`.
+Supported nodes: paragraph, heading (1-3), bulletList, orderedList, listItem, taskList, blockquote, codeBlock, image, hardBreak.
+Supported marks: bold, italic, underline, strike, code, link, highlight, textStyle (`color`, `fontSize`). Alignment is the `textAlign` attribute on paragraphs/headings.
+Formatting therefore survives save/reload (verified on the emulator through a full app restart). `contentFormat = 'plain'` notes store raw text; converting
+rich -> plain is explicit and warns that formatting is removed. Helpers and tests: `src/utils/richText.ts`, `__tests__/richText.test.ts`.
 ## Security rules (summary)
 - Authenticated owner only; everything outside `users/{uid}` is denied.
 - Exact key sets, types, lengths and enums per collection (no unexpected fields).

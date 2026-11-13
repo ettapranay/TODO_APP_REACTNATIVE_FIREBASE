@@ -9,7 +9,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M2 React Native Firebase integration | Done | Auth + Firestore verified on emulator (register, login, write, server read) |
 | M3 Authentication | Done (emulator-tested) | Splash, onboarding, login, register, reset, profile, theme, session persistence. See ANDROID_DEVICE_TEST_REPORT.md |
 | M4 Firestore layer + rules hardening | Done (tested) | Models, payload builders, repositories, hardened rules + indexes deployed; 19 rules tests + 12-step on-device self-test pass |
-| M5 Notes + rich text | Not started | |
+| M5 Notes + rich text | Done (emulator-tested) | CRUD, autosave, rich-text editor, pin/archive/trash/duplicate/share/color/tags, plain-text mode. Archive + Trash views included (partly M9) |
 | M6 Checklists | Not started | |
 | M7 Tasks | Not started | |
 | M8 Folders, categories, search | Not started | |
@@ -25,3 +25,9 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - Babel: `@babel/plugin-transform-export-namespace-from` is required for Zod 4.
 - Run Gradle from PowerShell inside `android/` (`.\gradlew.bat`).
 - Rules tests: `npx firebase-tools@13.35.1 emulators:exec --only firestore --project to-do-reactnative-project "npx jest -c tests/jest.rules.config.js"` (firebase-tools 15 needs JDK 21).
+
+### M5 notes
+- Editor: `@10play/tentap-editor` (TipTap in a WebView, MIT, maintained) + custom bridges for alignment, font size and select-all (`src/editor/bridges/`).
+  The web part is built with Vite into one HTML string: **re-run `npm run build:editor` after changing `editor-web/` or `src/editor/bridges/`**.
+- Android 15 is edge-to-edge: screens add the keyboard height themselves (`src/hooks/useKeyboardHeight.ts`); `KeyboardAvoidingView` does nothing there.
+- Archive and Trash reuse the notes list screen (`view` param). Folders, categories, search, checklists and tasks are still to do.

@@ -10,6 +10,8 @@ import {RegisterScreen} from '../screens/auth/RegisterScreen';
 import {ForgotPasswordScreen} from '../screens/auth/ForgotPasswordScreen';
 import {HomeScreen} from '../screens/dashboard/HomeScreen';
 import {ProfileScreen} from '../screens/settings/ProfileScreen';
+import {NotesListScreen} from '../screens/notes/NotesListScreen';
+import {NoteEditorScreen} from '../screens/notes/NoteEditorScreen';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const MainStack = createNativeStackNavigator<MainStackParamList>();
@@ -41,6 +43,8 @@ export function RootNavigator() {
   return (
     <MainStack.Navigator screenOptions={{animation: 'slide_from_right'}}>
       <MainStack.Screen name="Home" component={HomeScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="Notes" component={NotesListScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="NoteEditor" component={NoteEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
       <MainStack.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile & settings'}} />
     </MainStack.Navigator>
   );
