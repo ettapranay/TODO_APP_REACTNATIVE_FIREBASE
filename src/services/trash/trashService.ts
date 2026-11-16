@@ -1,12 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {categoriesRepository, checklistsRepository, foldersRepository, notesRepository, tasksRepository} from '../../repositories';
-import {FirestoreRepo} from '../../repositories/firestore/base';
 import {currentUid} from '../../repositories/firestore/base';
-import type {BaseEntity} from '../../models/common';
+import {collectAll} from '../../repositories/paging';
+import type {BaseEntity, Page, PageRequest} from '../../models/common';
 import {retentionCutoff, sortTrash, type TrashEntry, type TrashKind} from '../../utils/trash';
 
 // All five repositories share the same base class, so the trash logic is written once.
-type AnyRepo = FirestoreRepo<BaseEntity & {title?: string; name?: string}, never>;
+type Item = BaseEntity & {title?: string; name?: string};
+interface AnyRepo {
+  listTrashed(req?: PageRequest): Promise<Page<Item>>;
+  listExpired(cutoff: Date, size?: number): Promise<Page<Item>>;
+  restore(id: string, expectedVersion: number): Promise<unknown>;
+  hardDelete(id: string): Promise<void>;
+  hardDeleteMany(ids: string[]): Promise<void>;
+}
 const REPOS: Record<TrashKind, AnyRepo> = {
   note: notesRepository as unknown as AnyRepo,
   task: tasksRepository as unknown as AnyRepo,
@@ -24,7 +31,7 @@ export const trashService = {
   async list(): Promise<TrashEntry[]> {
     const lists = await Promise.all(
       KINDS.map(async kind => {
-        const items = await FirestoreRepo.collectAll(cursor => REPOS[kind].listTrashed({pageSize: 100, cursor}), PER_KIND_CAP);
+        const items = await collectAll(cursor => REPOS[kind].listTrashed({pageSize: 100, cursor}), PER_KIND_CAP);
         return items.map<TrashEntry>(e => ({kind, id: e.id, title: titleOf(kind, e), deletedAt: e.deletedAt ?? e.updatedAt, version: e.version}));
       }),
     );

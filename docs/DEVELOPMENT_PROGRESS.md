@@ -14,7 +14,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M7 Tasks | Done (emulator-tested) | CRUD, priority/status, due/start/time, reminder presets, recurrence with atomic completion, subtasks, views (All/Today/Upcoming/Overdue/Important/Completed), calendar |
 | M8 Folders, categories, search | Done (emulator-tested) | Folder/category CRUD + color, assignment from all editors, detail pages, safe delete, local search with filters/suggestions/recent/tags |
 | M9 Archive and trash | Done (emulator-tested) | Unified Trash (5 types), restore / delete forever / empty, retention 7-90 days, automatic cleanup on app start, archive + archived search |
-| M10 Offline SQLite + sync | Not started | |
+| M10 Offline SQLite + sync | Done (emulator-tested: notes; tasks/checklists via unit tests) | SQLite is the source of truth, outbox + background sync, field-level merge with conflict copies, sync status UI, local search/trash. See `OFFLINE_SYNC_ARCHITECTURE.md` |
 | M11 Reminders / notifications | Not started | |
 | M12 UI refinement | Not started | |
 | M13 Emulator testing | Partial (M3 only) | |
@@ -65,3 +65,13 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - Archive stays notes-only (as specified): Archive screen, unarchive, archived notes hidden from search unless the Archived chip is on.
 - Indexes (25 total): added (isDeleted, deletedAt desc) for checklists, folders, categories. The expired-items query reuses the descending index (an ascending query would need another one).
 - Tests: 63 unit tests (trash logic: 8) and 30 rules tests (trash: 4).
+
+### M10 notes
+- **Offline-first:** the screens use local repositories (op-sqlite, one database file per user). The Firestore SDK cache is disabled; `src/sync` pushes an outbox (coalesced per record, batched, retry with backoff) and pulls changes by `updatedAt`. Full design: `OFFLINE_SYNC_ARCHITECTURE.md`.
+- **Conflicts:** field-level three-way merge; text edited on both sides keeps the server text and saves the phone's text as "(conflict copy)". Verified on the emulator with a staged two-device edit.
+- **Search and trash are local** (no 300-item cap, no Firestore reads, work offline). Preferences and reminders still go straight to Firestore (reminders move to the local store in M11).
+- **Sync UI:** cloud icon in the Home app bar (up to date / syncing / offline / error), details dialog (last sync, waiting, refused, conflicts, Retry failed, Sync now, Full resync), small upload icon on note cards with unsent changes.
+- **Found only on the device (unit tests missed it):** updates were refused by the rules because `createdAt` was sent back with millisecond precision. Fixed + regression test. Other fixes: stale lists after a pull, silent retry display, daily full resync to remove records deleted elsewhere.
+- Dev-only tools in Profile: pause/resume sync and "edit newest note as other device" (used to stage conflicts).
+- Tests: 120 unit tests in 12 suites (sync merge 17, local repositories 14, sync engine 22, payload 4) and 30 rules tests.
+- Known limits: reminders/preferences not offline yet; non-text field conflicts resolve by most recent edit; SQLite not encrypted; hard deletes made elsewhere are noticed at the next daily full resync (or "Full resync").

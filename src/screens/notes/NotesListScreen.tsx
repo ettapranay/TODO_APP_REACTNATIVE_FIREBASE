@@ -7,6 +7,7 @@ import {useOrganization} from '../../hooks/useOrganization';
 import {foldersService, nameOf} from '../../services/organization/organizationService';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError, type SortField} from '../../models/common';
@@ -53,6 +54,8 @@ export function NotesListScreen({navigation, route}: Props) {
       refresh();
     }, [refresh]),
   );
+
+  useOnRemoteChange(() => refresh());
 
   // Trashed notes cannot be edited: tapping opens the actions (restore / delete forever) instead of the editor.
   const longPress = (n: Note) => {

@@ -1,11 +1,16 @@
 // Development-only: exercises the real repositories against the live Firestore project as the signed-in user.
 // Cleans up everything it creates. Surfaced in Profile only when __DEV__ is true.
-import {doc, serverTimestamp, Timestamp, updateDoc} from '@react-native-firebase/firestore';
+
 import {ConflictError} from '../models/common';
-import {currentUid} from '../repositories/firestore/base';
-import {firestoreDb} from '../services/firebase';
 import {trashService} from '../services/trash/trashService';
-import {foldersRepository, notesRepository, preferencesRepository, tasksRepository} from '../repositories';
+import {
+  remoteFoldersRepository as foldersRepository,
+  remoteNotesRepository as notesRepository,
+  preferencesRepository,
+  remoteTasksRepository as tasksRepository,
+  notesRepository as localNotes,
+} from '../repositories';
+import {syncRuntime} from '../sync/runtime';
 
 export type StepResult = {name: string; ok: boolean; detail?: string};
 
@@ -116,23 +121,38 @@ export async function runFirestoreSelfTest(onStep: (r: StepResult) => void): Pro
     return 'blocked by rules';
   });
   await step('auto-purge: expired trash is removed, recent trash is kept', async () => {
-    const oldId = await notesRepository.create({title: 'self-test old trashed note'});
-    const newId = await notesRepository.create({title: 'self-test new trashed note'});
-    await notesRepository.softDelete(oldId, 1);
-    await notesRepository.softDelete(newId, 1);
-    // Age the first one: pretend it was deleted 40 days ago (the rules accept any timestamp for deletedAt).
-    await updateDoc(doc(firestoreDb(), 'users', currentUid(), 'notes', oldId), {
-      deletedAt: Timestamp.fromDate(new Date(Date.now() - 40 * 86_400_000)),
-      updatedAt: serverTimestamp(),
-      version: 3,
-    });
+    // Runs on the LOCAL database (that is where the app's trash lives now); the deletions then sync to the server.
+    const oldId = await localNotes.create({title: 'self-test old trashed note'});
+    const newId = await localNotes.create({title: 'self-test new trashed note'});
+    await localNotes.softDelete(oldId, 1);
+    await localNotes.softDelete(newId, 1);
+    // Age the first one: pretend it was deleted 40 days ago.
+    const aged = (await localNotes.get(oldId))!;
+    await syncRuntime.localStore().saveLocal('note', {...aged, deletedAt: new Date(Date.now() - 40 * 86_400_000), version: aged.version + 1} as never);
     const purged = await trashService.purgeExpired(30);
     expect(purged >= 1, `expected at least 1 purged item, got ${purged}`);
-    expect((await notesRepository.get(oldId)) === null, 'expired note was not purged');
-    const fresh = await notesRepository.get(newId);
+    expect((await localNotes.get(oldId)) === null, 'expired note was not purged');
+    const fresh = await localNotes.get(newId);
     expect(!!fresh && fresh.isDeleted, 'recently trashed note must be kept');
-    await notesRepository.hardDelete(newId);
+    await localNotes.hardDelete(newId);
+    await syncRuntime.syncNow(); // push the deletions so nothing is left on the server
     return `purged ${purged}`;
+  });
+  await step('sync: local create reaches Firestore, local delete removes it', async () => {
+    const id = await localNotes.create({title: 'self-test synced note'});
+    expect((await syncRuntime.syncNow())?.error == null, 'sync reported an error');
+    const remote = await notesRepository.get(id);
+    expect(!!remote && remote.title === 'self-test synced note', 'note did not reach Firestore');
+    const local = await localNotes.get(id);
+    await localNotes.softDelete(id, local!.version);
+    await syncRuntime.syncNow();
+    const trashed = await notesRepository.get(id);
+    expect(!!trashed && trashed.isDeleted, 'trash state did not sync');
+    const t = await localNotes.get(id);
+    await localNotes.hardDelete(id);
+    expect(!!t, 'local note vanished');
+    await syncRuntime.syncNow();
+    expect((await notesRepository.get(id)) === null, 'hard delete did not reach Firestore');
   });
   await step('cleanup', async () => {
     const n = await notesRepository.get(noteId);

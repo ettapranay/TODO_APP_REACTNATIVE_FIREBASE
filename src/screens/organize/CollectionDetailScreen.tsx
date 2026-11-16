@@ -3,6 +3,7 @@ import {ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View} from 'r
 import {Appbar, Button, Dialog, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError} from '../../models/common';
@@ -64,6 +65,7 @@ export function CollectionDetailScreen({route, navigation}: Props) {
     }
   }, [id, isFolder, kind]);
   useFocusEffect(useCallback(() => void load(), [load]));
+  useOnRemoteChange(() => void load());
 
   const now = new Date();
   const section = (title: string, count: number, children: React.ReactNode) =>

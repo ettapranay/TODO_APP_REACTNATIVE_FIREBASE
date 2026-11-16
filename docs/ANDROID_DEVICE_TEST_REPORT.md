@@ -177,3 +177,34 @@ the search cap (300 items per type) - only exercised in unit tests; offline use.
 ### Not tested in M9
 Light theme and landscape; the automatic cleanup running by itself at app start (the same function was exercised through the self-test; the 12-hour throttle and the 5-second start-up delay were not observed over time);
 very large trash (cap 300 items per type is shown, Empty trash deletes in batches of 400 - tested only with a few items); the two-device conflict on restore; offline use.
+
+## M10 - Offline database and synchronisation (run 2026-11-16, Pixel 8 / Android 15 emulator, live Firestore; dark theme)
+
+Build: debug APK with op-sqlite and netinfo. Offline was simulated with `adb shell cmd connectivity airplane-mode enable|disable`;
+the second device was simulated with a development-only button that edits a note directly on the server.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Cold start opens Home straight from the local database (no spinner wait for the network); first sync pulls the account's notes | Pass (found and fixed: Home kept showing "0 notes" after the first sync because open screens did not refresh when sync brought in data; they now refresh) |
+| 2 | Sync dialog (cloud icon): "Everything is up to date", last synced "just now", waiting 0 | Pass |
+| 3 | Airplane mode on: indicator switches to the offline icon within seconds; dialog says "Offline: changes are saved on this phone..." | Pass |
+| 4 | Create notes offline (title typed, autosave shows "Saved"), note count increases | Pass |
+| 5 | Dialog while offline shows "Waiting to upload: 3" | Pass |
+| 6 | Airplane mode off: all 3 changes upload by themselves (waiting 3 -> 0, "just now") without pressing anything | Pass |
+| 7 | Same-note conflict: sync paused, title edited on the phone, the same note edited "on another device" (server v1 -> v2), sync resumed. Result: server title kept, phone text saved as "<title> (conflict copy)", notice "Edited on two devices" in the dialog, "Dismiss notice" works. Nothing lost | Pass |
+| 8 | Force-stop and restart: all data present immediately from SQLite | Pass |
+| 9 | Dev self-test, 14 steps incl. new "local create reaches Firestore, trash and permanent delete sync" and auto-purge on the local database | Pass (after the fixes below) |
+
+### Bugs found on the device (all fixed)
+1. **Updates were rejected by the security rules (`permission-denied`) while creates worked.** The sync sent `createdAt` back on updates; the server value has microsecond precision, ours is rounded to milliseconds, and the rules require `createdAt` to be unchanged. The Jest fake server compared at millisecond precision and could not catch it. Fix: never send `createdAt` on an update; regression test `firestorePayload.test.ts`. After the fix the stuck changes uploaded and the outbox emptied.
+2. **Silent failure:** the dialog said "Everything is up to date" while refused changes were still being retried (the "Could not upload" counter only counts entries that gave up after 8 attempts). The dialog now shows "Some changes were refused by the server and are being retried" with the server's message.
+3. **Stale lists:** screens only reloaded on focus. Added a refresh when sync brings in server changes (Home, Notes, Tasks, Checklists, Calendar, Trash, Organize, Collection, Task detail).
+4. **Ghost records:** a note created and permanently deleted on the server between two syncs was never removed locally (a normal pull cannot see a hard delete). The app now does a full resync (which prunes) automatically once every 24 hours; "Full resync" is also in the dialog.
+5. Auto-purge self-test step rewritten for the local database (it exercised the Firestore copy, which the app no longer uses for the trash).
+
+### Observations that are not app defects
+* Typing in the editor with `adb input text` after pressing Enter in the title closed the editor: Enter moves keyboard focus to the Back button and the following space activates it. A touch keyboard does not do this.
+* Fast Refresh after editing `src/sync/runtime.ts` re-creates the runtime and shows "Not signed in" until the app is restarted (development only).
+
+### Not tested on a device in M10
+Tasks created / completed offline and recurring-task completion (covered only by the Jest simulation); checklists and folders offline; two real devices at the same time; very large data sets and the first-sync time with thousands of records; sync interrupted by killing the app mid-upload; the 90-second timer and foreground trigger observed over time; the per-note "upload pending" icon (implemented, not seen on screen because uploads finished within seconds); account switch on one phone (each account has its own database file; not exercised); light theme and landscape.

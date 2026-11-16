@@ -3,6 +3,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import type {AuthStackParamList, MainStackParamList} from './types';
 import {useAuthStore} from '../store/authStore';
 import {useSettingsStore} from '../store/settingsStore';
+import {useSyncStore} from '../store/syncStore';
 import {SplashScreen} from '../screens/auth/SplashScreen';
 import {OnboardingScreen} from '../screens/auth/OnboardingScreen';
 import {LoginScreen} from '../screens/auth/LoginScreen';
@@ -32,7 +33,9 @@ export function RootNavigator() {
   const hydrated = useSettingsStore(s => s.hydrated);
   const onboardingSeen = useSettingsStore(s => s.onboardingSeen);
 
-  if (initializing || !hydrated) return <SplashScreen />;
+  const dbReady = useSyncStore(s => s.ready);
+
+  if (initializing || !hydrated || (user && !dbReady)) return <SplashScreen />;
 
   if (!user) {
     return (

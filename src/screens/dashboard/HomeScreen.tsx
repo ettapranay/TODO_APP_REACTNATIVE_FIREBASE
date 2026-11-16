@@ -6,6 +6,8 @@ import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {NoteCard} from '../../components/NoteCard';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
+import {SyncIndicator} from '../../components/SyncStatusDialog';
 import {useAuthStore} from '../../store/authStore';
 import {useNotesStore} from '../../store/notesStore';
 
@@ -17,6 +19,7 @@ export function HomeScreen({navigation}: Props) {
   const name = useAuthStore(s => s.displayName);
   const {pinned, items, loaded, refresh} = useNotesStore();
   useFocusEffect(useCallback(() => void refresh(), [refresh]));
+  useOnRemoteChange(() => void refresh());
   const recent = [...pinned, ...items].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 5);
   const count = pinned.length + items.length;
   const [fabOpen, setFabOpen] = useState(false);
@@ -35,6 +38,7 @@ export function HomeScreen({navigation}: Props) {
     <View style={{flex: 1, backgroundColor: theme.colors.background}}>
       <Appbar.Header>
         <Appbar.Content title="Notes & Tasks" />
+        <SyncIndicator />
         <Appbar.Action icon="account-circle-outline" onPress={() => navigation.navigate('Profile')} testID="open-profile" />
       </Appbar.Header>
       <ScrollView contentContainerStyle={{paddingBottom: 96}}>

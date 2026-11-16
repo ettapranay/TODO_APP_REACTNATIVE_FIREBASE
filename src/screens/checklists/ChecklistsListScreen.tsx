@@ -3,6 +3,7 @@ import {ActivityIndicator, FlatList, RefreshControl, StyleSheet, View} from 'rea
 import {Appbar, Button, Dialog, FAB, List, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError} from '../../models/common';
@@ -40,6 +41,7 @@ export function ChecklistsListScreen({navigation}: Props) {
     }
   }, []);
   useFocusEffect(useCallback(() => void refresh(), [refresh]));
+  useOnRemoteChange(() => void refresh());
 
   const loadMore = async () => {
     if (!cursor || loadingMore) return;

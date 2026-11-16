@@ -4,6 +4,8 @@ import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Switch, T
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {runFirestoreSelfTest, type StepResult} from '../../dev/firestoreSelfTest';
+import {editNewestNoteAsOtherDevice} from '../../dev/otherDevice';
+import {syncRuntime} from '../../sync/runtime';
 import {FormTextField} from '../../components/FormTextField';
 import {ScreenContainer} from '../../components/ScreenContainer';
 import {authService} from '../../services/auth/authService';
@@ -32,6 +34,7 @@ export function ProfileScreen() {
 
   const [steps, setSteps] = useState<StepResult[]>([]);
   const [testing, setTesting] = useState(false);
+  const [devMsg, setDevMsg] = useState('');
   const runSelfTest = async () => {
     setSteps([]);
     setTesting(true);
@@ -96,6 +99,13 @@ export function ProfileScreen() {
             <Button mode="outlined" icon="database-check" onPress={runSelfTest} loading={testing} disabled={testing} testID="selftest">
               Run Firestore self-test
             </Button>
+            <Button mode="outlined" icon="pause-circle-outline" style={{marginTop: 8}} onPress={() => { syncRuntime.paused = !syncRuntime.paused; setDevMsg(syncRuntime.paused ? 'Sync PAUSED' : 'Sync resumed'); if (!syncRuntime.paused) void syncRuntime.syncNow(); }} testID="dev-pause">
+              Pause / resume sync
+            </Button>
+            <Button mode="outlined" icon="cellphone-arrow-down" style={{marginTop: 8}} onPress={() => editNewestNoteAsOtherDevice().then(setDevMsg, e => setDevMsg(`FAILED: ${e.message}`))} testID="dev-other-device">
+              Edit newest note as other device
+            </Button>
+            {!!devMsg && <Text testID="dev-msg" style={{marginTop: 4}}>{devMsg}</Text>}
             {steps.map((s, i) => (
               <Text key={i} testID="selftest-step" style={{marginTop: 4, color: s.ok ? theme.colors.primary : theme.colors.error}}>
                 {s.ok ? 'PASS' : 'FAIL'} {s.name}{s.detail ? ` - ${s.detail}` : ''}

@@ -3,6 +3,7 @@ import {ActivityIndicator, Pressable, ScrollView, StyleSheet, View} from 'react-
 import {Appbar, Button, Chip, Dialog, Divider, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError} from '../../models/common';
@@ -39,6 +40,7 @@ export function TaskDetailScreen({route, navigation}: Props) {
     }
   }, [taskId]);
   useFocusEffect(useCallback(() => void load(), [load]));
+  useOnRemoteChange(() => void load());
 
   const run = async (fn: () => Promise<void>) => {
     try {

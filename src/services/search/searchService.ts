@@ -1,19 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {categoriesRepository, checklistsRepository, foldersRepository, notesRepository, tasksRepository} from '../../repositories';
-import {dataVersion} from '../../repositories/firestore/base';
+import {dataVersion} from '../../repositories/dataVersion';
 import type {Category, Folder} from '../../models/organization';
 import {buildDocs, pushRecent, type SearchDoc} from '../../utils/search';
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Search corpus. Firestore has no text search, so everything searchable is loaded once (capped) and searched in memory.
-// Cost: up to PER_TYPE_CAP reads for each of notes / tasks / checklists per load (<= 900 reads). The corpus is reused until
-//  - something was written through the repositories (dataVersion changed), or
-//  - it is older than TTL_MS, or
-//  - the caller forces a refresh (pull to refresh).
-// Limitation (documented): only the PER_TYPE_CAP most recently updated items of each type are searchable. Milestone M10 replaces
-// this with a full local SQLite copy and removes both the cap and the read cost.
+// Search corpus. Everything searchable is read from the local SQLite copy (free, offline, uncapped) and searched in memory.
+// The corpus is reused until something changed locally or by sync (dataVersion), it is older than TTL_MS, or a refresh is forced.
 // ---------------------------------------------------------------------------------------------------------------------------
-export const PER_TYPE_CAP = 300;
+export const PER_TYPE_CAP = Number.MAX_SAFE_INTEGER;
 const TTL_MS = 5 * 60_000;
 
 export interface Corpus {
@@ -27,17 +22,6 @@ export interface Corpus {
 let cache: (Corpus & {version: number}) | null = null;
 let inflight: Promise<Corpus> | null = null;
 
-async function fetchAll<T>(fetch: (cursor?: unknown) => Promise<{items: T[]; cursor: unknown | null}>): Promise<{items: T[]; capped: boolean}> {
-  const items: T[] = [];
-  let cursor: unknown | null = null;
-  do {
-    const p: {items: T[]; cursor: unknown | null} = await fetch(cursor ?? undefined);
-    items.push(...p.items);
-    cursor = p.cursor;
-  } while (cursor && items.length < PER_TYPE_CAP);
-  return {items: items.slice(0, PER_TYPE_CAP), capped: !!cursor};
-}
-
 export const searchService = {
   async loadCorpus(force = false): Promise<Corpus> {
     const fresh = cache && !force && cache.version === dataVersion.value && Date.now() - cache.loadedAt < TTL_MS;
@@ -45,18 +29,19 @@ export const searchService = {
     if (inflight) return inflight;
     const version = dataVersion.value;
     inflight = (async () => {
+      // Local database: the whole account is searchable, with no cap and no Firestore reads.
       const [notes, tasks, lists, folders, categories] = await Promise.all([
-        fetchAll(c => notesRepository.listAllActive({pageSize: 100, cursor: c})),
-        fetchAll(c => tasksRepository.listAllActive({pageSize: 100, cursor: c})),
-        fetchAll(c => checklistsRepository.listActive({pageSize: 100, cursor: c})),
-        foldersRepository.listAll(),
-        categoriesRepository.listAll(),
+        notesRepository.listEverything(),
+        tasksRepository.listEverything(),
+        checklistsRepository.listEverything(),
+        foldersRepository.listEverything(),
+        categoriesRepository.listEverything(),
       ]);
       const corpus: Corpus = {
-        docs: buildDocs(notes.items, tasks.items, lists.items, folders.items),
-        folders: folders.items,
-        categories: categories.items,
-        truncated: notes.capped || tasks.capped || lists.capped,
+        docs: buildDocs(notes, tasks, lists, folders),
+        folders,
+        categories,
+        truncated: false,
         loadedAt: Date.now(),
       };
       cache = {...corpus, version};

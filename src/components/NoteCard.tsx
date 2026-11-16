@@ -3,6 +3,7 @@ import {StyleSheet, View} from 'react-native';
 import {Card, Chip, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import type {Note} from '../models/note';
+import {useIsPending} from '../store/syncStore';
 import {noteBackground} from '../theme/noteColors';
 import {snippet} from '../utils/richText';
 
@@ -12,6 +13,7 @@ type Props = {note: Note; onPress: (n: Note) => void; onLongPress?: (n: Note) =>
 
 export const NoteCard = memo(function NoteCard({note, onPress, onLongPress, trashed}: Props) {
   const theme = useTheme();
+  const pending = useIsPending('note', note.id);
   const bg = noteBackground(note.color, theme.dark, theme.colors.surfaceVariant);
   const body = useMemo(() => snippet(note.content, note.contentFormat), [note.content, note.contentFormat]);
   return (
@@ -21,6 +23,7 @@ export const NoteCard = memo(function NoteCard({note, onPress, onLongPress, tras
           <Text variant="titleMedium" numberOfLines={1} style={styles.title}>
             {note.title || 'Untitled'}
           </Text>
+          {pending && <MaterialDesignIcons name="cloud-upload-outline" size={16} color={theme.colors.onSurfaceVariant} style={{marginRight: 6}} testID={`pending-${note.id}`} />}
           {note.isPinned && <MaterialDesignIcons name="pin" size={18} color={theme.colors.primary} />}
         </View>
         {!!body && (

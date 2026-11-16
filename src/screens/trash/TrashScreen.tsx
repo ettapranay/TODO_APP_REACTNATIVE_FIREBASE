@@ -3,6 +3,7 @@ import {ActivityIndicator, FlatList, ScrollView, StyleSheet, View} from 'react-n
 import {Appbar, Button, Chip, Dialog, IconButton, List, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError} from '../../models/common';
@@ -52,6 +53,7 @@ export function TrashScreen({navigation}: Props) {
     }
   }, []);
   useFocusEffect(useCallback(() => void load(), [load]));
+  useOnRemoteChange(() => void load());
 
   const counts = useMemo(() => countByKind(entries), [entries]);
   const shown = useMemo(() => (filter === 'all' ? entries : entries.filter(e => e.kind === filter)), [entries, filter]);

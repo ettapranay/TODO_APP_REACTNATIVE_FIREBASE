@@ -2,6 +2,7 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 import {Appbar, Button, FAB, Text, useTheme} from 'react-native-paper';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import type {Task} from '../../models/task';
@@ -45,6 +46,7 @@ export function CalendarScreen({navigation}: Props) {
     }
   }, [month]);
   useFocusEffect(useCallback(() => void load(), [load]));
+  useOnRemoteChange(() => void load());
 
   const byDay = useMemo(() => {
     const m = new Map<number, Task[]>();

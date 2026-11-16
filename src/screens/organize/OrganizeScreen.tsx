@@ -3,6 +3,7 @@ import {ActivityIndicator, FlatList, StyleSheet, View} from 'react-native';
 import {Appbar, Button, Dialog, FAB, List, Menu, Portal, SegmentedButtons, Snackbar, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError} from '../../models/common';
@@ -26,6 +27,7 @@ export function OrganizeScreen({navigation, route}: Props) {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   useFocusEffect(useCallback(() => void reload(), [reload]));
+  useOnRemoteChange(() => void reload());
 
   const isFolders = tab === 'folders';
   const items: Item[] = isFolders ? folders : categories;

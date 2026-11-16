@@ -19,8 +19,10 @@ import {
   type WriteBatch,
 } from '@react-native-firebase/firestore';
 import {firebaseAuth, firestoreDb} from '../../services/firebase';
-import {ConflictError, NotSignedInError, type BaseEntity, type Page, type PageRequest} from '../../models/common';
+import {ConflictError, NotFoundError, NotSignedInError, type BaseEntity, type Page, type PageRequest} from '../../models/common';
 import {restorePayload, softDeletePayload, type CreateMeta, type Env} from '../payloads';
+import {markDataChanged} from '../dataVersion';
+import {DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from '../paging';
 
 export const env: Env = {
   serverTime: () => serverTimestamp(),
@@ -47,21 +49,10 @@ export function fromFirestore<T>(id: string, data: Record<string, unknown>): T {
   return {id, ...(walk(data) as object)} as T;
 }
 
-/** Bumped on every successful write made through the repositories; caches (e.g. the search corpus) compare it to know they are stale. */
-export const dataVersion = {value: 0};
-export const markDataChanged = () => {
-  dataVersion.value += 1;
-};
-
-export const DEFAULT_PAGE_SIZE = 30;
-export const MAX_PAGE_SIZE = 100;
-
-export class NotFoundError extends Error {
-  constructor(what: string) {
-    super(`${what} not found`);
-    this.name = 'NotFoundError';
-  }
-}
+// Shared pure helpers live outside this file so the local (SQLite) repositories and their tests do not import Firebase.
+export {dataVersion, markDataChanged} from '../dataVersion';
+export {DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from '../paging';
+export {NotFoundError};
 
 type Builders<TInput> = {
   create: (input: TInput, e: Env, meta?: CreateMeta) => Record<string, unknown>;

@@ -3,6 +3,7 @@ import {ActivityIndicator, RefreshControl, ScrollView, SectionList, StyleSheet, 
 import {Appbar, Button, Chip, FAB, Snackbar, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
+import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
 import {ConflictError} from '../../models/common';
@@ -31,6 +32,7 @@ export function TasksScreen({navigation, route}: Props) {
   const [toast, setToast] = useState<{text: string; undo?: () => Promise<void>} | null>(null);
 
   useFocusEffect(useCallback(() => void refresh(), [refresh]));
+  useOnRemoteChange(() => void refresh());
 
   const guard = async (fn: () => Promise<unknown>, after?: {text: string; undo?: () => Promise<void>}) => {
     try {
