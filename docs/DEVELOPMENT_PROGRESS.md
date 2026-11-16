@@ -18,7 +18,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M11 Reminders / notifications | Done (emulator-tested on Android 15) | Task reminders as exact Android alarms (Notifee), works with the app closed, Mark done / Snooze buttons, tap opens the task, survives reboot, cleared on sign-out |
 | M12 UI refinement | Done (emulator-tested: light theme, landscape, 1.5x font) | Light theme verified, default note colour / sort settings, notes list/grid toggle, responsive columns, landscape keyboard fix, clear selected-chip state, large-font fixes, accessibility labels. See `UI_UX_DESIGN.md` |
 | M13 Emulator testing | Done on the emulator (see limits) | Full pass incl. first run, auth validation, offline create, kill resilience, rotation, 300-note stress test; 2 sync data-loss races found and fixed. `TEST_CASES.md`. Offline cold start needs the release APK (M14) |
-| M14 Regression + APK | Not started | Release signing keystore not yet configured |
+| M14 Regression + APK | Done on the emulator (release build) | Release APK built and tested offline cold start; signing via optional keystore.properties (debug key until you add yours); final docs. `FINAL_COMPLETION_TABLE.md` |
 
 ## Build notes
 - Kotlin: Firebase 25 artifacts need the `-Xskip-metadata-version-check` flag (root `android/build.gradle`).
@@ -108,3 +108,10 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - **Harness lessons (not app bugs):** tapping the Save button right after hiding the keyboard with the ESC key sometimes did nothing (one real tap with the keyboard open always works); the debug build cannot cold-start while airplane mode is on because it loads its JavaScript from the development PC.
 - Dev-only Profile tools added: stress create / measure / delete.
 - Tests: 139 unit tests in 14 suites, 30 rules tests.
+
+### M14 notes
+- **Release build:** `cd android; .\gradlew.bat :app:assembleRelease` (first attempt failed on a Maven download timeout; retried with `-Dorg.gradle.internal.http.connectionTimeout=180000 -Dorg.gradle.internal.http.socketTimeout=180000`). Output 90 MB universal APK (armeabi-v7a, arm64-v8a, x86, x86_64), Hermes bytecode, JavaScript embedded, **not debuggable**, ProGuard/minify left off (as in the template).
+- **Signing:** `android/app/build.gradle` uses `android/keystore.properties` (git-ignored) when present, otherwise the debug key with a build warning. No key or password was created for you.
+- **Verified on the release build (Metro stopped):** cold start in airplane mode in 0.9 s showing local data; offline note creation; pending-upload icon; reconnect sync (2 waiting to 0); notification permission and test notification; the Developer section is hidden.
+- **Also:** `test:rules` script fixed; FEATURE_COMPARISON rewritten from the original placeholder; README and 6 docs written.
+- Emulator note: a long Gradle build plus the emulator exhausted memory once (load average ~280, Android services gone); restarting the emulator fixed it.

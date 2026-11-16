@@ -76,3 +76,8 @@ yarn-error.log
 android/app/google-services.json
 firestore-debug.log
 *.log
+
+# Release signing (your own keystore + its passwords) and built APKs
+android/keystore.properties
+*.jks
+dist/

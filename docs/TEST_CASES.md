@@ -41,6 +41,7 @@ step-by-step results of every device run are in `ANDROID_DEVICE_TEST_REPORT.md` 
 | Scale | 300 notes created locally (~62 ms each), 337 documents loaded in 83 ms, search 52 ms, first page 82 ms, 300 uploads and 300 permanent deletions drained without retries, server consistent afterwards | Pass after fix | M13 |
 | Reminders | permission, delivery with the app killed, Mark done, Snooze, tap-to-open from a killed app, cancel on completion, reboot restore, sign-out clears | Pass | M11 |
 | Light theme, landscape, 1.5x font, grid, chips | see report | Pass | M12 |
+| **Release build** (Metro stopped) | cold start in airplane mode (0.9 s) showing local data, offline note creation, pending icon, reconnect sync (2 waiting to 0), notification permission + test notification, Developer section hidden | Pass | M14 |
 
 ## Defects found by testing (all fixed)
 | # | Defect | Found by | Regression test |
@@ -56,10 +57,9 @@ step-by-step results of every device run are in `ANDROID_DEVICE_TEST_REPORT.md` 
 | 9 | A pull arriving while a permanent delete was queued re-inserted the record as a trashed ghost | Device (M13) | `syncEngine.test.ts` ("pending permanent delete") |
 
 ## Not tested (as of M13)
-* **Offline cold start.** A debug build loads its JavaScript from the development computer, so the app cannot be cold-started in airplane mode. This needs the release APK (M14).
 * Two real devices at the same time; real phones in general (only the emulator); Android 12 or older; tablets.
 * Battery managers / Doze over long periods; a reminder time that passes while the phone is off; the "alarms and reminders" system setting turned off; more than 60 pending reminders.
 * TalkBack; font scale above 1.5; display-size changes; Google Play policy review of the exact-alarm permission.
 * The tests do not cover very slow or lossy networks, or a Firestore outage lasting hours.
-* Release build behaviour (minification, signing); performance of the release build.
+* Release build: minification is off (template default) so a minified build is untested; signing with a real key is untested (the APK is debug-signed); long-term performance and memory of the release build.
 * Checklist editor, Organize and Search screens in landscape / large font; dark-theme grid and some dark-theme chips.

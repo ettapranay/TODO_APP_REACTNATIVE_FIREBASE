@@ -283,3 +283,26 @@ Matrix with every suite and device case: `TEST_CASES.md`. New runs in this miles
 
 ### Not tested in M13
 Offline cold start of the app (a debug build cannot start without the development PC; test with the release APK in M14); two real devices; Android 12 or older; battery managers; slow or lossy networks; release-build performance. The first sync is also only measured on this emulator with 37 records. Test-account debris from these runs ("M13 ..." note, task, checklist, folder) remains.
+
+## M14 - Release build and final regression (run 2026-11-16, Pixel 8 / Android 15 emulator, live Firestore)
+
+Build: release APK, 90 MB (4 architectures), debug-signed, Hermes bytecode, JavaScript embedded, not debuggable. Installed over the debug build with Metro stopped and `adb reverse` removed.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Release build compiles (first attempt: Maven download timeout; second: success) | Pass |
+| 2 | APK properties: package, versionName 1.0, not debuggable (flags HAS_CODE only), certificate = Android Debug | As expected |
+| 3 | Airplane mode on, force-stop, cold start: launch 892 ms (am start -W), JavaScript running, the user is still signed in and sees the local data (All notes with all notes, tags, colours) | Pass |
+| 4 | The pending-upload cloud icon is visible on a note with an unsent change (first time seen on screen) | Pass |
+| 5 | Create a note offline in the release build, autosave shows Saved | Pass |
+| 6 | Sync dialog offline: "Offline ... Waiting to upload: 2"; after reconnecting: "Everything is up to date ... Waiting to upload: 0" | Pass |
+| 7 | Profile in the release build has no Developer section | Pass |
+| 8 | Notifications: permission was reset by an earlier data clear, the section said so, the button was disabled; Allow notifications then Allow, then Send test notification arrives with Mark done / Snooze 10 min | Pass |
+| 9 | Automated: tsc clean, 139 unit tests, 30 rules tests (npm run test:rules) | Pass |
+
+### Observations
+* A long Gradle build plus the emulator exhausted memory once: Android services vanished and the load average reached ~280. Restarting the emulator fixed it (not an app issue).
+* After the reboot the app reopened on the All notes screen rather than Home. Not investigated; the Android task was most likely restored by the system.
+
+### Not tested in M14
+A real phone; installing over a build signed with another key; a minified build; two devices; reminders firing from a task created on the release build (the same scheduler was tested on the debug build; only the test notification was sent from the release build); long-running behaviour.
