@@ -51,7 +51,7 @@ export function LoginScreen({navigation}: Props) {
       <Button mode="contained" onPress={() => onSubmit()} loading={isSubmitting} disabled={isSubmitting} contentStyle={{height: 50}} testID="login-submit">
         Sign in
       </Button>
-      <View style={{flexDirection: 'row', justifyContent: 'space-between', marginTop: 12}}>
+      <View style={{flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 12}}>
         <Button onPress={() => navigation.navigate('ForgotPassword')}>Forgot password?</Button>
         <Button onPress={() => navigation.navigate('Register')}>Create account</Button>
       </View>

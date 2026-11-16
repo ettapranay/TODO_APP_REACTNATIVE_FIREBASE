@@ -66,6 +66,10 @@ full resync automatically once every 24 hours.
 Payload detail that mattered on a real server: an update never sends `createdAt` (the server keeps its own microsecond value, our copy is
 rounded to milliseconds, and the rules require it to be unchanged).
 
+### Two races that unit tests of the happy path missed (found with a 300-note stress test)
+* **Delete while the creation is uploading.** A record that was created and permanently deleted before its first upload was acknowledged has no server version locally, so the local delete queues nothing ("never reached the server"). If the upload was already in flight it still lands. When the acknowledgement arrives and the local row is gone, `markPushed` now queues a server-side delete (trash first, then delete) so the record cannot come back.
+* **Pull between local delete and server delete.** While a permanent delete is queued, a pulled copy of the same record is ignored instead of being inserted again.
+
 ## Conflicts
 
 A conflict exists when a record changed locally (not yet uploaded) *and* on the server. `merge.ts` compares three

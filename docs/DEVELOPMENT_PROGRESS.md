@@ -17,7 +17,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M10 Offline SQLite + sync | Done (emulator-tested: notes; tasks/checklists via unit tests) | SQLite is the source of truth, outbox + background sync, field-level merge with conflict copies, sync status UI, local search/trash. See `OFFLINE_SYNC_ARCHITECTURE.md` |
 | M11 Reminders / notifications | Done (emulator-tested on Android 15) | Task reminders as exact Android alarms (Notifee), works with the app closed, Mark done / Snooze buttons, tap opens the task, survives reboot, cleared on sign-out |
 | M12 UI refinement | Done (emulator-tested: light theme, landscape, 1.5x font) | Light theme verified, default note colour / sort settings, notes list/grid toggle, responsive columns, landscape keyboard fix, clear selected-chip state, large-font fixes, accessibility labels. See `UI_UX_DESIGN.md` |
-| M13 Emulator testing | Partial (M3 only) | |
+| M13 Emulator testing | Done on the emulator (see limits) | Full pass incl. first run, auth validation, offline create, kill resilience, rotation, 300-note stress test; 2 sync data-loss races found and fixed. `TEST_CASES.md`. Offline cold start needs the release APK (M14) |
 | M14 Regression + APK | Not started | Release signing keystore not yet configured |
 
 ## Build notes
@@ -97,3 +97,14 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - **Accessibility:** labels on 11 icon-only buttons.
 - Tests: 137 unit tests in 14 suites.
 - Left as is: the `Untitled` / `Reminder test ...` / `Offline note ...` records from earlier device tests are still in the test account.
+
+### M13 notes
+- **Two sync races found by the 300-note stress test and fixed** (both with failing-first unit tests):
+  1. A record created and permanently deleted while its upload was in flight: the local delete assumed "never reached the server", the upload landed anyway, and the next pull / full resync brought the note back **live**. `markPushed` now queues the server delete when the local row is gone.
+  2. A pull arriving between the local permanent delete and the server delete re-inserted the record as a trashed ghost. `applyRemote` now ignores a pulled document while a delete for it is queued.
+- **Manifest:** `fontScale|density|layoutDirection` added to `configChanges`: changing the system font size no longer restarts the app and loses the open screen.
+- **Copy:** onboarding no longer promises attachments.
+- **Scale numbers (emulator, debug build):** 300 notes created in 17-19 s (62 ms each, one transaction each), 337 documents loaded for search in 83 ms, search 52 ms, first list page 82 ms, 300 permanent deletions uploaded in about a minute without a single retry.
+- **Harness lessons (not app bugs):** tapping the Save button right after hiding the keyboard with the ESC key sometimes did nothing (one real tap with the keyboard open always works); the debug build cannot cold-start while airplane mode is on because it loads its JavaScript from the development PC.
+- Dev-only Profile tools added: stress create / measure / delete.
+- Tests: 139 unit tests in 14 suites, 30 rules tests.

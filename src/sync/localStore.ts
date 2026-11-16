@@ -243,7 +243,16 @@ export class LocalStore {
   markPushed(kind: EntityKind, id: string, pushed: Entity, localVersionAtPush: number): Promise<void> {
     return this.tx(async s => {
       const row = await s.getRow(kind, id);
-      if (!row) return;
+      if (!row) {
+        // The record was deleted here while its upload was in flight, and the local delete assumed "never reached the server".
+        // The server now has it, so queue the server-side delete (otherwise it would come back as an orphan).
+        await s.db.run(
+          `INSERT INTO outbox (kind, id, op, payload, attempts, nextRetryAt, lastError, createdAt) VALUES (?, ?, 'delete', ?, 0, 0, NULL, ?)
+           ON CONFLICT(kind, id) DO UPDATE SET op = 'delete', payload = excluded.payload, attempts = 0, nextRetryAt = 0, lastError = NULL`,
+          [kind, id, stringify({serverVersion: pushed.version, doc: pushed}), s.now()],
+        );
+        return;
+      }
       const unchanged = row.entity.version === localVersionAtPush;
       await s.db.run('UPDATE entities SET serverVersion = ?, baseJson = ?, dirty = ? WHERE kind = ? AND id = ?', [pushed.version, stringify(pushed), unchanged ? 0 : 1, kind, id]);
       if (unchanged) await s.db.run('DELETE FROM outbox WHERE kind = ? AND id = ?', [kind, id]);
@@ -279,6 +288,10 @@ export class LocalStore {
     return this.tx(async s => {
       const row = await s.getRow(kind, remote.id);
       if (!row) {
+        // We deleted this record here and the server delete is still queued: the server copy that arrives now is the one about to
+        // be deleted, so it must not come back (it would sit in the trash as a ghost until the next full re-sync).
+        const pendingDelete = await s.db.all("SELECT 1 AS x FROM outbox WHERE kind = ? AND id = ? AND op = 'delete'", [kind, remote.id]);
+        if (pendingDelete.length) return 'ignored';
         await s.writeRow(kind, remote, remote.version, false, remote, true);
         return 'inserted';
       }

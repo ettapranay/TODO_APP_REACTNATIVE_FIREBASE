@@ -12,6 +12,7 @@ export class FakeRemote implements Remote {
   offline = false;
   dropAckOnce = false; // the next upsert is applied on the server but the caller gets a timeout
   rejectAll = false; // every upsert is refused (like a rule that rejects the data)
+  afterApply: (() => Promise<void>) | null = null; // runs once after an upsert is applied on the server and before the caller hears back
   pageSize = 2;
   upsertCalls = 0;
   docsWritten = 0;
@@ -68,6 +69,11 @@ export class FakeRemote implements Remote {
       for (const f of REMOTE_FIELDS[it.kind]) if (it.entity[f] !== undefined) fields[f] = it.entity[f];
       this.docs.set(this.key(it.kind, it.id), clone({...fields, id: it.id, version: it.expectedVersion + 1, updatedAt: this.stamp()} as Entity));
       this.docsWritten += 1;
+    }
+    if (this.afterApply) {
+      const hook = this.afterApply;
+      this.afterApply = null;
+      await hook();
     }
     if (this.dropAckOnce) {
       this.dropAckOnce = false;

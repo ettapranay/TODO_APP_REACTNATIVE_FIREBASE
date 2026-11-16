@@ -8,7 +8,7 @@ import type {AuthStackParamList} from '../../navigation/types';
 import {useSettingsStore} from '../../store/settingsStore';
 
 const PAGES = [
-  {icon: 'note-edit-outline', title: 'Capture anything', body: 'Rich-text notes, checklists and attachments, always at hand.'},
+  {icon: 'note-edit-outline', title: 'Capture anything', body: 'Rich-text notes, checklists and folders, always at hand.'},
   {icon: 'check-circle-outline', title: 'Get things done', body: 'Tasks with priorities, due dates, subtasks and recurring schedules.'},
   {icon: 'bell-ring-outline', title: 'Never forget', body: 'Reminders that work offline, and your data synced when you are back online.'},
 ] as const;

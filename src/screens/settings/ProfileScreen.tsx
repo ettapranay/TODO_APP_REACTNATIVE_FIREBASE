@@ -11,6 +11,7 @@ import {runFirestoreSelfTest, type StepResult} from '../../dev/firestoreSelfTest
 import {tasksRepository} from '../../repositories';
 import {ReminderSettings} from '../../components/ReminderSettings';
 import {editNewestNoteAsOtherDevice} from '../../dev/otherDevice';
+import {createStressNotes, deleteStressNotes, measureStress} from '../../dev/stress';
 import {syncRuntime} from '../../sync/runtime';
 import {FormTextField} from '../../components/FormTextField';
 import {ScreenContainer} from '../../components/ScreenContainer';
@@ -192,7 +193,16 @@ export function ProfileScreen() {
               testID="dev-reminder-task">
               Create task, reminder in 1 min
             </Button>
-            {!!devMsg &&<Text testID="dev-msg" style={{marginTop: 4}}>{devMsg}</Text>}
+            <Button mode="outlined" icon="speedometer" style={{marginTop: 8}} onPress={() => { setDevMsg('creating 300 notes…'); createStressNotes(300).then(setDevMsg, e => setDevMsg(`FAILED: ${e.message}`)); }} testID="dev-stress-create">
+              Stress: create 300 notes
+            </Button>
+            <Button mode="outlined" icon="timer-outline" style={{marginTop: 8}} onPress={() => measureStress().then(setDevMsg, e => setDevMsg(`FAILED: ${e.message}`))} testID="dev-stress-measure">
+              Stress: measure search and list
+            </Button>
+            <Button mode="outlined" icon="delete-sweep-outline" style={{marginTop: 8}} onPress={() => { setDevMsg('deleting…'); deleteStressNotes().then(setDevMsg, e => setDevMsg(`FAILED: ${e.message}`)); }} testID="dev-stress-delete">
+              Stress: delete the stress notes
+            </Button>
+            {!!devMsg && <Text testID="dev-msg" style={{marginTop: 4}}>{devMsg}</Text>}
             {steps.map((s, i) => (
               <Text key={i} testID="selftest-step" style={{marginTop: 4, color: s.ok ? theme.colors.primary : theme.colors.error}}>
                 {s.ok ? 'PASS' : 'FAIL'} {s.name}{s.detail ? ` - ${s.detail}` : ''}

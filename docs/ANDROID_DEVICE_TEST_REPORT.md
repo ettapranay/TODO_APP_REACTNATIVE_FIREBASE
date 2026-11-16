@@ -254,3 +254,32 @@ Android 12 or older (alarm permission flow, no notification permission); the use
 
 ### Not tested in M12
 Login / register / onboarding in landscape and with large fonts; the Checklist editor, Organize screens and the Search screen in landscape or at 1.5x font; the task form in landscape; the dark-theme notes grid and the dark-theme Priority / Sort / Retention chips (the filter chips were checked in dark on the Tasks screen only); font scale above 1.5; a tablet; TalkBack (labels added from code review only); display size / zoom changes.
+
+## M13 - Full pass and robustness (run 2026-11-16, Pixel 8 / Android 15 emulator, 1080x2400, live Firestore; debug build)
+
+Matrix with every suite and device case: `TEST_CASES.md`. New runs in this milestone:
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Login: empty submit ("Email is required" / "Password is required"), malformed email ("Enter a valid email"), wrong password ("Incorrect email or password.") | Pass |
+| 2 | Forgot password: empty and malformed email rejected, nothing sent | Pass |
+| 3 | Register: empty ("Name / Email is required"), 5-character password ("At least 6 characters"), mismatch ("Passwords do not match"); no account created | Pass |
+| 4 | Register in landscape (centred column, scrollable, red error text) | Pass |
+| 5 | Login at font scale 1.5 | Pass after fix (links row now wraps) |
+| 6 | Change the system font size while on the Register screen with text typed | Fail before (app restarted, back on Login). Pass after adding fontScale / density to configChanges: screen and text kept |
+| 7 | First run: clear app data, onboarding 3 slides, Get started, sign in, first sync (home in 17 s on this emulator; 16 notes, 17 tasks, 2 checklists, 2 folders downloaded, outbox 0) | Pass (onboarding slide 1 said "attachments": corrected) |
+| 8 | Airplane mode: create a task, a checklist with 2 items and a folder through the UI; outbox shows 3 upserts; reconnect: outbox empty within 30 s; full resync (re-reads everything and prunes) still has all three | Pass |
+| 9 | Create a note offline, force-stop the app, restart while still offline-queued: the note and its queued upload are there; after reconnect the upload completes (outbox 0) | Pass |
+| 10 | Rotate to landscape and back and send the app to the background while editing a note | Pass (text kept, note saved and synced) |
+| 11 | Stress: 300 notes created in 17-19 s; 337 documents load in 83 ms; search "stress alpha" 52 ms (22 correct hits); first list page 82 ms; all 300 uploaded while being created | Pass |
+| 12 | Stress cleanup: trash + permanent delete of 300 notes, outbox drains in about a minute with 0 retries | Pass |
+| 13 | After cleanup, full resync: **59 ghost + 236 live stress notes were still there** | Fail: two races (see below). After the fixes: create 300, delete 300, full resync leaves 0 stress notes and the real data intact (19 notes, 19 tasks, 3 checklists, 3 folders) |
+
+### Defects found (all fixed)
+1. **Deleted notes coming back (data integrity).** Created and permanently deleted while the upload of the creation was in flight: the local delete assumed the server never saw it, the upload landed, and the note reappeared as a live note after the next full resync. Fix in `markPushed`; unit test reproduces the race with a hook in the fake server.
+2. **Trashed ghosts.** A pull between the local permanent delete and the server delete re-inserted the record. Fix in `applyRemote`; unit test.
+3. Font-size change restarted the app (manifest).
+4. Onboarding text promised attachments; login links did not wrap at large fonts.
+
+### Not tested in M13
+Offline cold start of the app (a debug build cannot start without the development PC; test with the release APK in M14); two real devices; Android 12 or older; battery managers; slow or lossy networks; release-build performance. The first sync is also only measured on this emulator with 37 records. Test-account debris from these runs ("M13 ..." note, task, checklist, folder) remains.

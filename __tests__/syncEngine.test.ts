@@ -383,6 +383,38 @@ describe('permanent deletion and deleted-elsewhere cases', () => {
     await a.sync();
     expect(remote.all('note')).toHaveLength(0);
   });
+
+  test('deleted for good while its creation is still being uploaded: the server copy is removed too (no orphan comes back)', async () => {
+    const remote = new FakeRemote();
+    const a = await makeDevice(remote);
+    const id = await a.notes.create({title: 'created and deleted in a hurry'});
+    remote.afterApply = async () => {
+      // the user trashes and permanently deletes it while the upload is in flight
+      await a.notes.softDelete(id, 1);
+      await a.notes.hardDelete(id);
+    };
+    await a.sync();
+    expect(await a.notes.get(id)).toBeNull();
+    expect(remote.doc('note', id)).toBeUndefined();
+    expect(await a.store.outboxCount()).toBe(0);
+    await a.sync(true); // a full re-sync must not find it either
+    expect(await a.notes.get(id)).toBeNull();
+  });
+
+  test('a pull that arrives while a permanent delete is still queued does not bring the item back', async () => {
+    const {remote, a, id} = await synced();
+    await a.notes.softDelete(id, 1);
+    await a.sync(); // the server now holds the trashed copy
+    await a.notes.hardDelete(id); // removed here, the server delete is still queued
+    expect(await a.notes.get(id)).toBeNull();
+    const result = await a.store.applyRemote('note', remote.doc('note', id)!); // what a pull would do right now
+    expect(result).toBe('ignored');
+    expect(await a.notes.get(id)).toBeNull();
+    await a.sync();
+    expect(remote.doc('note', id)).toBeUndefined();
+    expect(await a.notes.get(id)).toBeNull();
+    expect(await a.store.outboxCount()).toBe(0);
+  });
 });
 
 describe('housekeeping', () => {
