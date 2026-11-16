@@ -21,6 +21,13 @@ buildscript {
 
 apply plugin: "com.facebook.react.rootproject"
 
+// Notifee (reminder notifications) ships its native core as a local Maven repository inside the npm package.
+allprojects {
+    repositories {
+        maven { url "$rootDir/../node_modules/@notifee/react-native/android/libs" }
+    }
+}
+
 // Firebase 25 artifacts ship Kotlin 2.4 metadata; the RN 0.88 toolchain uses Kotlin 2.2.
 // Skip the strict metadata check so the compiler can read them (revisit when RN bumps Kotlin).
 subprojects {

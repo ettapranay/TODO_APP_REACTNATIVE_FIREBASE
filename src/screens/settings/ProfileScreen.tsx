@@ -4,6 +4,8 @@ import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Switch, T
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {runFirestoreSelfTest, type StepResult} from '../../dev/firestoreSelfTest';
+import {tasksRepository} from '../../repositories';
+import {ReminderSettings} from '../../components/ReminderSettings';
 import {editNewestNoteAsOtherDevice} from '../../dev/otherDevice';
 import {syncRuntime} from '../../sync/runtime';
 import {FormTextField} from '../../components/FormTextField';
@@ -93,6 +95,8 @@ export function ProfileScreen() {
           buttons={RETENTION_OPTIONS.map(d => ({value: String(d), label: String(d), testID: `retention-${d}`, accessibilityLabel: `${d} days`}))}
         />
 
+        <ReminderSettings />
+
         {__DEV__ && (
           <View style={{marginTop: 32}}>
             <Text variant="titleMedium" style={{marginBottom: 8}}>Developer</Text>
@@ -105,7 +109,21 @@ export function ProfileScreen() {
             <Button mode="outlined" icon="cellphone-arrow-down" style={{marginTop: 8}} onPress={() => editNewestNoteAsOtherDevice().then(setDevMsg, e => setDevMsg(`FAILED: ${e.message}`))} testID="dev-other-device">
               Edit newest note as other device
             </Button>
-            {!!devMsg && <Text testID="dev-msg" style={{marginTop: 4}}>{devMsg}</Text>}
+            <Button
+              mode="outlined"
+              icon="bell-plus-outline"
+              style={{marginTop: 8}}
+              onPress={() => {
+                const n = String(Date.now()).slice(-4);
+                const at = Date.now() + 60_000;
+                tasksRepository
+                  .create({title: `Reminder test ${n}`, description: 'dev reminder', dueDate: new Date(at + 120_000), reminderAt: new Date(at), priority: 'high'})
+                  .then(() => setDevMsg(`Task "Reminder test ${n}" created, reminder in 60 s`), e => setDevMsg(`FAILED: ${e.message}`));
+              }}
+              testID="dev-reminder-task">
+              Create task, reminder in 1 min
+            </Button>
+            {!!devMsg &&<Text testID="dev-msg" style={{marginTop: 4}}>{devMsg}</Text>}
             {steps.map((s, i) => (
               <Text key={i} testID="selftest-step" style={{marginTop: 4, color: s.ok ? theme.colors.primary : theme.colors.error}}>
                 {s.ok ? 'PASS' : 'FAIL'} {s.name}{s.detail ? ` - ${s.detail}` : ''}

@@ -15,7 +15,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M8 Folders, categories, search | Done (emulator-tested) | Folder/category CRUD + color, assignment from all editors, detail pages, safe delete, local search with filters/suggestions/recent/tags |
 | M9 Archive and trash | Done (emulator-tested) | Unified Trash (5 types), restore / delete forever / empty, retention 7-90 days, automatic cleanup on app start, archive + archived search |
 | M10 Offline SQLite + sync | Done (emulator-tested: notes; tasks/checklists via unit tests) | SQLite is the source of truth, outbox + background sync, field-level merge with conflict copies, sync status UI, local search/trash. See `OFFLINE_SYNC_ARCHITECTURE.md` |
-| M11 Reminders / notifications | Not started | |
+| M11 Reminders / notifications | Done (emulator-tested on Android 15) | Task reminders as exact Android alarms (Notifee), works with the app closed, Mark done / Snooze buttons, tap opens the task, survives reboot, cleared on sign-out |
 | M12 UI refinement | Not started | |
 | M13 Emulator testing | Partial (M3 only) | |
 | M14 Regression + APK | Not started | Release signing keystore not yet configured |
@@ -75,3 +75,15 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - Dev-only tools in Profile: pause/resume sync and "edit newest note as other device" (used to stage conflicts).
 - Tests: 120 unit tests in 12 suites (sync merge 17, local repositories 14, sync engine 22, payload 4) and 30 rules tests.
 - Known limits: reminders/preferences not offline yet; non-text field conflicts resolve by most recent edit; SQLite not encrypted; hard deletes made elsewhere are noticed at the next daily full resync (or "Full resync").
+
+### M11 notes
+- **What is a reminder:** the `reminderAt` of an open task (set with the presets in the task form). The Firestore `reminders` collection from the original design is not used; reminders are derived from the tasks, so they sync for free and cannot get out of step with the task.
+- **Planning is pure and unit-tested** (`src/reminders/plan.ts`): open, not deleted, reminder in the future, soonest first, at most 60 alarms (Android limits alarms per app; the rest are planned later as the soonest ones fire). `reconcile` compares with what is scheduled and only schedules new / changed ones (signature = time + title + body) and cancels the rest. A snooze (`snooze-<taskId>`) is kept while its task is open.
+- **Scheduling** (`src/reminders/scheduler.ts`, Notifee 9.1.8): re-planned at start-up and after every local change or sync that changed data (1.5 s debounce). Exact alarms via `USE_EXACT_ALARM` (Android 13+) / `SCHEDULE_EXACT_ALARM` (<= 12). Note: `USE_EXACT_ALARM` is meant for alarm / calendar apps; fine for a sideloaded APK, Google Play review could question it for a to-do app.
+- **Notification buttons** (`src/reminders/events.ts`): *Mark done* opens the local database in a background JS task, completes the task (a recurring task gets its next occurrence), uploads in the background and re-plans; *Snooze 10 min* schedules a one-off reminder. Tapping the notification opens the task (also from a cold start, via the initial notification).
+- **Permission:** asked once, when a task with a reminder is first saved (Android 13+ reports "denied" for both "never asked" and "refused", so the app remembers it asked). Profile > Reminders shows the state, has Allow / Open phone settings / Send test notification.
+- **Privacy:** every scheduled and shown notification is cancelled on sign-out.
+- **Fixed during M11:** the app crashed when opened from a notification after Android had killed the process ("Screen fragments should never be restored", react-native-screens); `MainActivity` now starts without saved state, which also protects normal returns after memory reclaim.
+- Dev-only: Profile > Developer > "Create task, reminder in 1 min".
+- Tests: 131 unit tests in 13 suites (reminder planning: 11).
+- Known limits: reminders only for tasks (notes have none); no per-task custom snooze length; a phone that is off at the reminder time shows nothing later (missed reminders are not replayed); Android 12 and older not tested.

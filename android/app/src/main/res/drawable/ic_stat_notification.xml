@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome status-bar icon for reminder notifications (notebook with a check mark). Android tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6,2h11a2,2 0 0,1 2,2v9.2a5.5,5.5 0 0,0 -6.8,7.8H6a2,2 0 0,1 -2,-2V4a2,2 0 0,1 2,-2zM8,4v7l2.5,-1.5L13,11V4H8z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17.5,14.5l-3,3l-1.5,-1.5l-1,1l2.5,2.5l4,-4z" />
+</vector>

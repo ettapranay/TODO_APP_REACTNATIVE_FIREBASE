@@ -208,3 +208,30 @@ the second device was simulated with a development-only button that edits a note
 
 ### Not tested on a device in M10
 Tasks created / completed offline and recurring-task completion (covered only by the Jest simulation); checklists and folders offline; two real devices at the same time; very large data sets and the first-sync time with thousands of records; sync interrupted by killing the app mid-upload; the 90-second timer and foreground trigger observed over time; the per-note "upload pending" icon (implemented, not seen on screen because uploads finished within seconds); account switch on one phone (each account has its own database file; not exercised); light theme and landscape.
+
+## M11 - Reminders and notifications (run 2026-11-16, Pixel 8 / Android 15 emulator; debug build, dark theme)
+
+Reminders were created with a development-only button (task with a reminder 60 s away) so the real data-change scheduling path was used.
+"App closed" below means `adb shell am kill` of the app process (not force-stop, which would also remove the alarms).
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Profile > Reminders shows "not allowed yet"; "Allow notifications" shows the Android 13+ permission dialog; after Allow the section says notifications are allowed | Pass |
+| 2 | "Send test notification" while the app is in the background: notification appears on channel "Task reminders" (importance high) with Mark done / Snooze 10 min | Pass |
+| 3 | Task with reminder in 60 s, app process killed: Android holds an RTC_WAKEUP alarm (dumpsys alarm), the notification appears on time with title, "Due <date time> - High priority" | Pass |
+| 4 | Two reminders at once are grouped; each expands to show its buttons | Pass |
+| 5 | Mark done pressed with the app closed: the task is Completed, saved locally, uploaded (outbox 0), notification removed | Pass (the first check was too early: the cold start of the background task takes several seconds) |
+| 6 | Snooze 10 min with the app closed: shown notification removed, a new alarm 9.9 minutes away | Pass |
+| 7 | Tap the notification body with the app closed: the app starts and the task detail opens (title, priority, due and reminder time correct) | Pass after fix (see below) |
+| 8 | Completing a task in the app cancels its alarm (alarm count 13 -> 12) | Pass |
+| 9 | Reboot: alarms are gone after boot and Notifee's boot receiver restores the pending one (checked after waiting; the first look was too early) | Pass |
+| 10 | Log out: the pending alarm disappears; log in again: it is re-created from the local database | Pass |
+| 11 | Notification icon: monochrome notebook-with-check icon (the first build showed a generic square) | Pass after fix |
+
+### Defects found on the device (all fixed)
+1. **Crash when opening the app from a notification (or returning after Android killed the process):** "IllegalStateException: Screen fragments should never be restored" from react-native-screens. `MainActivity.onCreate` now calls `super.onCreate(null)`.
+2. **The permission prompt would never have appeared from the task editor:** the code asked only when the state was "unknown", but Android reports "denied" for "never asked". It now asks once and remembers that it did.
+3. Generic square notification icon replaced by a proper small icon.
+
+### Not tested in M11
+Android 12 or older (alarm permission flow, no notification permission); the user turning "alarms and reminders" off in system settings (the Profile hint exists, not triggered); Doze / battery saver over long periods and OEM battery managers on real phones; a reminder whose time passes while the phone is off; recurring-task Mark done from the notification (covered by the shared completion code and unit tests, not pressed on the device); more than 60 pending reminders; light theme and landscape.

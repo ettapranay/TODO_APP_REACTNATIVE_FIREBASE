@@ -7,6 +7,7 @@ import {zodResolver} from '@hookform/resolvers/zod';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
+import {ensureReminderPermission} from '../../reminders/scheduler';
 import {ConflictError} from '../../models/common';
 import type {Task, TaskInput} from '../../models/task';
 import {tasksService} from '../../services/tasks/tasksService';
@@ -167,6 +168,8 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
       };
       if (initial) await tasksService.update(initial, input);
       else await tasksService.create(input);
+      // First reminder ever: ask for the notification permission now, when the reason is obvious (a denial never blocks saving).
+      if (f.reminderAt) await ensureReminderPermission().catch(() => {});
       leave();
     } catch (e) {
       setBanner(e instanceof ConflictError ? 'This task was changed elsewhere. Go back and reopen it to see the latest version.' : friendlyError(e));
