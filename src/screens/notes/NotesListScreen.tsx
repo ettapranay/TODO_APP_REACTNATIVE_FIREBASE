@@ -1,5 +1,6 @@
 import React, {useCallback, useState} from 'react';
-import {ActivityIndicator, RefreshControl, SectionList, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View} from 'react-native';
+import {chunk, noteColumns} from '../../utils/layout';
 import {Appbar, Button, Dialog, FAB, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {useNoteList, type NoteView} from '../../hooks/useNoteList';
 import {OrgPickerDialog} from '../../components/OrgDialogs';
@@ -37,6 +38,10 @@ export function NotesListScreen({navigation, route}: Props) {
   const theme = useTheme();
   const view: NoteView = route.params?.view ?? 'all';
   const {pinned, items, loaded, refreshing, loadingMore, error, refresh, loadMore} = useNoteList(view);
+  const {width} = useWindowDimensions();
+  const layout = useSettingsStore(s => s.notesLayout);
+  const setLayout = useSettingsStore(s => s.setNotesLayout);
+  const cols = noteColumns(width, layout);
   const sort = useNotesStore(s => s.sort);
   const setSort = useNotesStore(s => s.setSort);
   const setDefaultSort = useSettingsStore(s => s.setDefaultSort);
@@ -105,19 +110,26 @@ export function NotesListScreen({navigation, route}: Props) {
     }
   };
 
+  // Notes are laid out in rows of `cols` cards (1 on a phone in portrait, more in grid mode or on a wide screen).
   const sections = [
-    ...(pinned.length ? [{title: 'Pinned', data: pinned}] : []),
-    ...(items.length ? [{title: pinned.length ? 'Others' : '', data: items}] : []),
+    ...(pinned.length ? [{title: 'Pinned', data: chunk(pinned, cols)}] : []),
+    ...(items.length ? [{title: pinned.length ? 'Others' : '', data: chunk(items, cols)}] : []),
   ];
 
   const header = (
     <Appbar.Header>
       <Appbar.BackAction onPress={() => navigation.goBack()} />
       <Appbar.Content title={TITLES[view]} />
+      <Appbar.Action
+        icon={layout === 'grid' ? 'view-agenda-outline' : 'view-grid-outline'}
+        onPress={() => setLayout(layout === 'grid' ? 'list' : 'grid')}
+        testID="layout-toggle"
+        accessibilityLabel={layout === 'grid' ? 'Show as list' : 'Show as grid'}
+      />
       {view === 'all' && <Menu
         visible={sortMenu}
         onDismiss={() => setSortMenu(false)}
-        anchor={<Appbar.Action icon="sort" onPress={() => setSortMenu(true)} testID="sort-menu" />}>
+        anchor={<Appbar.Action icon="sort" onPress={() => setSortMenu(true)} testID="sort-menu" accessibilityLabel="Sort notes" />}>
         {SORTS.map(s => (
           <Menu.Item
             key={s.key}
@@ -159,8 +171,21 @@ export function NotesListScreen({navigation, route}: Props) {
     body = (
       <SectionList
         sections={sections}
-        keyExtractor={n => n.id}
-        renderItem={({item}) => <NoteCard note={item} onPress={open} onLongPress={longPress} />}
+        keyExtractor={row => row[0].id}
+        renderItem={({item: row}) =>
+          cols === 1 ? (
+            <NoteCard note={row[0]} onPress={open} onLongPress={longPress} />
+          ) : (
+            <View style={styles.row}>
+              {row.map(n => (
+                <NoteCard key={n.id} note={n} grid onPress={open} onLongPress={longPress} />
+              ))}
+              {Array.from({length: cols - row.length}).map((_, k) => (
+                <View key={`pad${k}`} style={styles.padCell} />
+              ))}
+            </View>
+          )
+        }
         renderSectionHeader={({section}) =>
           section.title ? (
             <Text variant="labelLarge" style={[styles.section, {color: theme.colors.primary}]}>{section.title}</Text>
@@ -242,4 +267,6 @@ const styles = StyleSheet.create({
   msg: {marginVertical: 12, textAlign: 'center'},
   section: {marginHorizontal: 20, marginTop: 12, marginBottom: 6},
   fab: {position: 'absolute', right: 16, bottom: 24},
+  row: {flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: 16, marginBottom: 10, gap: 10},
+  padCell: {flex: 1},
 });

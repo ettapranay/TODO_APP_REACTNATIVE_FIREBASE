@@ -79,7 +79,7 @@ export function RecurrenceDialog({visible, value, onDismiss, onSave}: Props) {
               <View style={styles.extra}>
                 <View style={styles.row}>
                   <Text>Every</Text>
-                  <TextInput mode="outlined" dense value={interval} onChangeText={t => { setInterval_(t.replace(/[^0-9]/g, '')); setError(''); }} keyboardType="number-pad" style={styles.num} testID="repeat-interval" />
+                  <TextInput disableFullscreenUI mode="outlined" dense value={interval} onChangeText={t => { setInterval_(t.replace(/[^0-9]/g, '')); setError(''); }} keyboardType="number-pad" style={styles.num} testID="repeat-interval" />
                   <Text>{unitWord}{Number(interval) === 1 ? '' : 's'}</Text>
                 </View>
                 {freq === 'custom' && (

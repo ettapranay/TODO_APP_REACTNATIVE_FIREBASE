@@ -253,7 +253,7 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
       <Pressable onPress={() => update({items: toggleItem(draft.items, item.id)}, 300)} hitSlop={8} testID={`item-check-${index}`} accessibilityLabel={item.done ? 'Mark as not done' : 'Mark as done'}>
         <MaterialDesignIcons name={item.done ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={item.done ? theme.colors.primary : theme.colors.onSurfaceVariant} />
       </Pressable>
-      <TextInput
+      <TextInput disableFullscreenUI
         value={item.text}
         onChangeText={t => update({items: editItem(draft.items, item.id, t)})}
         style={[styles.itemInput, {color: textColor}, item.done && styles.itemDone]}
@@ -287,7 +287,7 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
         <Appbar.BackAction onPress={() => navigation.goBack()} testID="cl-back" />
         <Appbar.Content title={statusText} titleStyle={styles.status} testID="cl-status" />
         <Appbar.Action icon={reorder ? 'check' : 'swap-vertical'} onPress={() => setReorder(r => !r)} testID="cl-reorder" accessibilityLabel="Reorder items" />
-        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="cl-more" />}>
+        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="cl-more" accessibilityLabel="More actions" />}>
           <Menu.Item leadingIcon={draft.moveCompleted ? 'checkbox-marked-outline' : 'checkbox-blank-outline'} title="Move completed to bottom" testID="cl-move-completed"
             onPress={() => { setMenu(false); update({moveCompleted: !draft.moveCompleted}, 200); }} />
           <Menu.Item leadingIcon="check-all" title="Check all" onPress={() => { setMenu(false); update({items: setAllDone(draft.items, true)}, 200); }} />
@@ -309,9 +309,9 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
           contentContainerStyle={{paddingBottom: 24}}
           ListHeaderComponent={
             <View>
-              <TextInput value={draft.title} onChangeText={t => update({title: t})} placeholder="Title" placeholderTextColor={theme.colors.outline}
+              <TextInput disableFullscreenUI value={draft.title} onChangeText={t => update({title: t})} placeholder="Title" placeholderTextColor={theme.colors.outline}
                 style={[styles.title, {color: textColor}]} maxLength={300} testID="cl-title" />
-              <TextInput value={draft.description} onChangeText={t => update({description: t})} placeholder="Description (optional)" placeholderTextColor={theme.colors.outline}
+              <TextInput disableFullscreenUI value={draft.description} onChangeText={t => update({description: t})} placeholder="Description (optional)" placeholderTextColor={theme.colors.outline}
                 style={[styles.desc, {color: theme.colors.onSurfaceVariant}]} multiline maxLength={2000} testID="cl-description" />
               {nameOf(org.folders, folderId) && (
                 <View style={{paddingHorizontal: 16, paddingVertical: 4, flexDirection: 'row'}}>
@@ -332,7 +332,7 @@ function EditorBody({initial, navigation}: {initial: Checklist | null; navigatio
           ListFooterComponent={
             <View style={styles.itemRow}>
               <MaterialDesignIcons name="plus" size={26} color={theme.colors.onSurfaceVariant} />
-              <TextInput ref={addRef} value={newText} onChangeText={setNewText} onSubmitEditing={onAdd} blurOnSubmit={false} returnKeyType="next"
+              <TextInput disableFullscreenUI ref={addRef} value={newText} onChangeText={setNewText} onSubmitEditing={onAdd} blurOnSubmit={false} returnKeyType="next"
                 placeholder="Add item" placeholderTextColor={theme.colors.outline} style={[styles.itemInput, {color: textColor}]} maxLength={500} testID="cl-add-input" />
               <Pressable onPress={onAdd} hitSlop={8} disabled={!newText.trim()} testID="cl-add-button" accessibilityLabel="Add item">
                 <MaterialDesignIcons name="check" size={24} color={newText.trim() ? theme.colors.primary : theme.colors.outline} />

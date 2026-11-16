@@ -1,6 +1,10 @@
 import React, {useState} from 'react';
-import {View} from 'react-native';
+import {Pressable, View} from 'react-native';
+import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import type {SortField} from '../../models/common';
+import {NOTE_COLORS, noteBackground} from '../../theme/noteColors';
 import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Switch, Text, useTheme} from 'react-native-paper';
+import {FilterChip} from '../../components/FilterChip';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {runFirestoreSelfTest, type StepResult} from '../../dev/firestoreSelfTest';
@@ -12,6 +16,7 @@ import {FormTextField} from '../../components/FormTextField';
 import {ScreenContainer} from '../../components/ScreenContainer';
 import {authService} from '../../services/auth/authService';
 import {useAuthStore} from '../../store/authStore';
+import {useNotesStore} from '../../store/notesStore';
 import {useSettingsStore, type ThemeMode} from '../../store/settingsStore';
 import {friendlyError} from '../../utils/firebaseErrors';
 import {RETENTION_OPTIONS} from '../../utils/trash';
@@ -23,6 +28,10 @@ export function ProfileScreen() {
   const displayName = useAuthStore(s => s.displayName);
   const setDisplayName = useAuthStore(s => s.setDisplayName);
   const {themeMode, setThemeMode} = useSettingsStore();
+  const defaultColor = useSettingsStore(s => s.defaultNoteColor);
+  const setDefaultColor = useSettingsStore(s => s.setDefaultNoteColor);
+  const defaultSort = useSettingsStore(s => s.defaultSort);
+  const setDefaultSort = useSettingsStore(s => s.setDefaultSort);
   const moveCompleted = useSettingsStore(s => s.moveCompletedChecklistItems);
   const setMoveCompleted = useSettingsStore(s => s.setMoveCompletedChecklistItems);
   const retention = useSettingsStore(s => s.trashRetentionDays);
@@ -78,10 +87,68 @@ export function ProfileScreen() {
           ]}
         />
 
+        <Text variant="titleMedium" style={{marginTop: 32, marginBottom: 4}}>Notes</Text>
+        <Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant, marginBottom: 8}}>
+          Colour for new notes
+        </Text>
+        <View style={{flexDirection: 'row', flexWrap: 'wrap'}} testID="pref-note-colors">
+          {NOTE_COLORS.map(c => {
+            const bg = noteBackground(c.key, theme.dark, theme.colors.surfaceVariant);
+            const selected = defaultColor === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                onPress={() => setDefaultColor(c.key)}
+                accessibilityRole="radio"
+                accessibilityState={{selected}}
+                accessibilityLabel={`${c.label} note colour`}
+                testID={`pref-color-${c.key}`}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  margin: 4,
+                  backgroundColor: bg,
+                  borderWidth: selected ? 3 : 1,
+                  borderColor: selected ? theme.colors.primary : theme.colors.outline,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                {selected && <MaterialDesignIcons name="check" size={20} color={theme.colors.primary} />}
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant, marginTop: 12, marginBottom: 8}}>
+          Sort notes by
+        </Text>
+        <View style={{flexDirection: 'row', flexWrap: 'wrap', rowGap: 8}} accessibilityRole="radiogroup">
+          {(
+            [
+              ['updatedAt', 'Modified'],
+              ['createdAt', 'Created'],
+              ['title', 'A-Z'],
+            ] as [SortField, string][]
+          ).map(([value, label]) => (
+            <FilterChip
+              key={value}
+              selected={defaultSort === value}
+              testID={`pref-sort-${value}`}
+              onPress={() => {
+                setDefaultSort(value);
+                useNotesStore.setState({sort: value}); // the notes list reloads with it when you go back to it
+              }}>
+              {label}
+            </FilterChip>
+          ))}
+        </View>
+
         <Text variant="titleMedium" style={{marginTop: 32, marginBottom: 4}}>Checklists</Text>
         <List.Item
           title="Move completed items to the bottom"
+          titleNumberOfLines={3}
           description="Default for new checklists"
+          descriptionNumberOfLines={3}
           right={() => <Switch value={moveCompleted} onValueChange={setMoveCompleted} testID="pref-move-completed" />}
         />
 
@@ -89,11 +156,13 @@ export function ProfileScreen() {
         <Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant, marginBottom: 8}}>
           Deleted items are removed for good after this many days (7, 14, 30, 60 or 90).
         </Text>
-        <SegmentedButtons
-          value={String(retention)}
-          onValueChange={v => setRetention(Number(v))}
-          buttons={RETENTION_OPTIONS.map(d => ({value: String(d), label: String(d), testID: `retention-${d}`, accessibilityLabel: `${d} days`}))}
-        />
+        <View style={{flexDirection: 'row', flexWrap: 'wrap', rowGap: 8}} accessibilityRole="radiogroup">
+          {RETENTION_OPTIONS.map(d => (
+            <FilterChip key={d} selected={retention === d} onPress={() => setRetention(d)} testID={`retention-${d}`}>
+              {`${d} days`}
+            </FilterChip>
+          ))}
+        </View>
 
         <ReminderSettings />
 

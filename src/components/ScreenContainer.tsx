@@ -4,6 +4,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from 'react-native-paper';
 import {spacing} from '../theme';
 import {useKeyboardHeight} from '../hooks/useKeyboardHeight';
+import {MAX_FORM_WIDTH} from '../utils/layout';
 
 // Scrollable, keyboard-aware page wrapper used by form screens.
 // `hasHeader`: screen sits under a navigation header, which already clears the status bar.
@@ -27,5 +28,6 @@ export function ScreenContainer({children, hasHeader = false}: {children: React.
 
 const styles = StyleSheet.create({
   flex: {flex: 1},
-  content: {flexGrow: 1, paddingHorizontal: spacing.lg},
+  // On a wide screen (landscape, tablet) forms stay a readable column in the middle instead of stretching edge to edge.
+  content: {flexGrow: 1, paddingHorizontal: spacing.lg, width: '100%', maxWidth: MAX_FORM_WIDTH + spacing.lg * 2, alignSelf: 'center'},
 });

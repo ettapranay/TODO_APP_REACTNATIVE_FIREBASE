@@ -15,7 +15,7 @@ export function FormTextField<T extends FieldValues>({control, name, ...rest}: P
       name={name}
       render={({field: {onChange, onBlur, value}, fieldState: {error}}) => (
         <View>
-          <TextInput
+          <TextInput disableFullscreenUI
             mode="outlined"
             value={value ?? ''}
             onChangeText={onChange}

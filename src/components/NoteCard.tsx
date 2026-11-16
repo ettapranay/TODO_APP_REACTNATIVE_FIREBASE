@@ -9,15 +9,15 @@ import {snippet} from '../utils/richText';
 
 const fmt = (d: Date) => d.toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
 
-type Props = {note: Note; onPress: (n: Note) => void; onLongPress?: (n: Note) => void; trashed?: boolean};
+type Props = {note: Note; onPress: (n: Note) => void; onLongPress?: (n: Note) => void; trashed?: boolean; grid?: boolean};
 
-export const NoteCard = memo(function NoteCard({note, onPress, onLongPress, trashed}: Props) {
+export const NoteCard = memo(function NoteCard({note, onPress, onLongPress, trashed, grid}: Props) {
   const theme = useTheme();
   const pending = useIsPending('note', note.id);
   const bg = noteBackground(note.color, theme.dark, theme.colors.surfaceVariant);
   const body = useMemo(() => snippet(note.content, note.contentFormat), [note.content, note.contentFormat]);
   return (
-    <Card mode="contained" style={[styles.card, {backgroundColor: bg}]} onPress={() => onPress(note)} onLongPress={() => onLongPress?.(note)} testID={`note-${note.id}`}>
+    <Card mode="contained" style={[styles.card, grid && styles.gridCard, {backgroundColor: bg}]} onPress={() => onPress(note)} onLongPress={() => onLongPress?.(note)} testID={`note-${note.id}`}>
       <Card.Content>
         <View style={styles.titleRow}>
           <Text variant="titleMedium" numberOfLines={1} style={styles.title}>
@@ -48,6 +48,7 @@ export const NoteCard = memo(function NoteCard({note, onPress, onLongPress, tras
 
 const styles = StyleSheet.create({
   card: {marginHorizontal: 16, marginBottom: 10, borderRadius: 16},
+  gridCard: {flex: 1, marginHorizontal: 0, marginBottom: 0}, // spacing comes from the row (gap), so every card in a row is equally wide
   titleRow: {flexDirection: 'row', alignItems: 'center'},
   title: {flex: 1},
   footer: {flexDirection: 'row', alignItems: 'center', marginTop: 8, flexWrap: 'wrap'},

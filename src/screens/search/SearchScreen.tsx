@@ -1,6 +1,7 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {Appbar, Button, Card, Chip, Menu, Searchbar, Text, useTheme} from 'react-native-paper';
+import {FilterChip} from '../../components/FilterChip';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -173,7 +174,7 @@ export function SearchScreen({navigation, route}: Props) {
     <View style={[styles.flex, {backgroundColor: theme.colors.background}]}>
       <Appbar.Header>
         <Appbar.BackAction onPress={() => navigation.goBack()} />
-        <Searchbar
+        <Searchbar disableFullscreenUI
           autoFocus
           placeholder="Search notes, tasks, checklists"
           value={query}
@@ -188,20 +189,20 @@ export function SearchScreen({navigation, route}: Props) {
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
           {KINDS.map(k => (
-            <Chip key={k.key} selected={kind === k.key} showSelectedCheck={false} style={styles.chip} onPress={() => setKind(k.key)} testID={`kind-${k.key}`}>{k.label}</Chip>
+            <FilterChip key={k.key} selected={kind === k.key} onPress={() => setKind(k.key)} testID={`kind-${k.key}`}>{k.label}</FilterChip>
           ))}
-          <Chip selected={archived} icon="archive-outline" style={styles.chip} onPress={() => setArchived(a => !a)} testID="filter-archived">Archived</Chip>
+          <FilterChip selected={archived} icon="archive-outline" onPress={() => setArchived(a => !a)} testID="filter-archived">Archived</FilterChip>
           <Menu
             visible={folderMenu}
             onDismiss={() => setFolderMenu(false)}
-            anchor={<Chip selected={folderId !== undefined} icon="folder-outline" style={styles.chip} onPress={() => setFolderMenu(true)} onClose={folderId !== undefined ? () => setFolderId(undefined) : undefined} testID="filter-folder">{folderName}</Chip>}>
+            anchor={<FilterChip selected={folderId !== undefined} icon="folder-outline" onPress={() => setFolderMenu(true)} onClose={folderId !== undefined ? () => setFolderId(undefined) : undefined} testID="filter-folder">{folderName}</FilterChip>}>
             <Menu.Item title="Any folder" leadingIcon={folderId === undefined ? 'check' : undefined} onPress={() => { setFolderId(undefined); setFolderMenu(false); }} testID="folder-any" />
             <Menu.Item title="No folder" leadingIcon={folderId === null ? 'check' : undefined} onPress={() => { setFolderId(null); setFolderMenu(false); }} testID="folder-none" />
             {corpus?.folders.map(f => (
               <Menu.Item key={f.id} title={f.name} leadingIcon={folderId === f.id ? 'check' : undefined} onPress={() => { setFolderId(f.id); setFolderMenu(false); }} testID={`folder-${f.name}`} />
             ))}
           </Menu>
-          {tag && <Chip selected icon="tag-outline" style={styles.chip} onClose={() => setTag(undefined)} testID="filter-tag">{tag}</Chip>}
+          {tag && <FilterChip selected icon="tag-outline" onClose={() => setTag(undefined)} testID="filter-tag">{tag}</FilterChip>}
         </ScrollView>
         {hasQuery && suggestions.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>

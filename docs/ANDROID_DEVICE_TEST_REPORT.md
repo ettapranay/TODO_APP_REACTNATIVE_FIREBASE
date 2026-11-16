@@ -235,3 +235,22 @@ Reminders were created with a development-only button (task with a reminder 60 s
 
 ### Not tested in M11
 Android 12 or older (alarm permission flow, no notification permission); the user turning "alarms and reminders" off in system settings (the Profile hint exists, not triggered); Doze / battery saver over long periods and OEM battery managers on real phones; a reminder whose time passes while the phone is off; recurring-task Mark done from the notification (covered by the shared completion code and unit tests, not pressed on the device); more than 60 pending reminders; light theme and landscape.
+
+## M12 - UI refinement (run 2026-11-16, Pixel 8 / Android 15 emulator; debug build)
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Light theme: Profile, Home, All notes, Tasks, Calendar, Checklists, Trash, Splash | Pass (readable contrast, status-bar icons dark, note pastel colours and priority / overdue colours legible) |
+| 2 | Profile > Notes: colour swatches (selected one shows a check and a thick outline) and sort chips | Pass |
+| 3 | Filter chips (Tasks "All", Trash, ...) in the light theme | Fail before the fix: selected and unselected looked the same. Pass after: selected = filled with check mark, others outlined |
+| 4 | Landscape Home | Before: two giant columns. After: 4 columns |
+| 5 | Landscape notes list: 2 columns; grid: 4 equal columns; toggle icon switches; setting remembered | Pass |
+| 6 | Portrait grid: 2 equal columns, a lone pinned note keeps a normal card width | Pass |
+| 7 | Landscape note editor with keyboard | Fail before: Android's full-screen keyboard mode covered the whole editor. After: title, one line of text and the formatting toolbar are visible above the keyboard |
+| 8 | Landscape Calendar | Pass |
+| 9 | System font scale 1.5: Home tiles, FAB menu, Tasks list (metadata wraps), Task form | Pass (after fixing the Priority control, see 10) |
+| 10 | Font scale 1.5: Priority control showed "Medi..." / "Urge..."; Profile sort showed "Modifie..."; Trash retention control overflowed the right margin; switch title cut off | Fail before. Pass after (wrapping chips, multi-line title) |
+| 11 | Font scale and rotation restored afterwards | Done |
+
+### Not tested in M12
+Login / register / onboarding in landscape and with large fonts; the Checklist editor, Organize screens and the Search screen in landscape or at 1.5x font; the task form in landscape; the dark-theme notes grid and the dark-theme Priority / Sort / Retention chips (the filter chips were checked in dark on the Tasks screen only); font scale above 1.5; a tablet; TalkBack (labels added from code review only); display size / zoom changes.

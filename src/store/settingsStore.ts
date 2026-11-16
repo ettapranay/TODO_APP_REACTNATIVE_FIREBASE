@@ -2,6 +2,7 @@ import {create} from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {SortField} from '../models/common';
 import {clampRetention, DEFAULT_RETENTION_DAYS} from '../utils/trash';
+import type {NotesLayout} from '../utils/layout';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -11,9 +12,11 @@ type SettingsState = {
   onboardingSeen: boolean;
   defaultNoteColor: string;
   defaultSort: SortField;
+  notesLayout: NotesLayout; // notes list as one column or as a grid
   moveCompletedChecklistItems: boolean; // default for NEW checklists: completed items sink to the bottom
   trashRetentionDays: number; // trashed items are deleted automatically after this many days
   hydrate: () => Promise<void>;
+  setNotesLayout: (l: NotesLayout) => void;
   setThemeMode: (m: ThemeMode) => void;
   setOnboardingSeen: () => void;
   setDefaultNoteColor: (c: string) => void;
@@ -24,7 +27,7 @@ type SettingsState = {
 
 const KEY = 'settings.v1';
 
-const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaultNoteColor' | 'defaultSort' | 'moveCompletedChecklistItems' | 'trashRetentionDays'>) =>
+const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaultNoteColor' | 'defaultSort' | 'notesLayout' | 'moveCompletedChecklistItems' | 'trashRetentionDays'>) =>
   AsyncStorage.setItem(
     KEY,
     JSON.stringify({
@@ -32,6 +35,7 @@ const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaul
       onboardingSeen: s.onboardingSeen,
       defaultNoteColor: s.defaultNoteColor,
       defaultSort: s.defaultSort,
+      notesLayout: s.notesLayout,
       moveCompletedChecklistItems: s.moveCompletedChecklistItems,
       trashRetentionDays: s.trashRetentionDays,
     }),
@@ -43,8 +47,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   onboardingSeen: false,
   defaultNoteColor: 'default',
   defaultSort: 'updatedAt',
+  notesLayout: 'list',
   moveCompletedChecklistItems: false,
   trashRetentionDays: DEFAULT_RETENTION_DAYS,
+  setNotesLayout: notesLayout => {
+    set({notesLayout});
+    persist(get());
+  },
   hydrate: async () => {
     try {
       const raw = await AsyncStorage.getItem(KEY);
@@ -55,6 +64,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           onboardingSeen: !!v.onboardingSeen,
           defaultNoteColor: v.defaultNoteColor ?? 'default',
           defaultSort: v.defaultSort ?? 'updatedAt',
+          notesLayout: v.notesLayout === 'grid' ? 'grid' : 'list',
           moveCompletedChecklistItems: !!v.moveCompletedChecklistItems,
           trashRetentionDays: clampRetention(Number(v.trashRetentionDays ?? DEFAULT_RETENTION_DAYS)),
         });

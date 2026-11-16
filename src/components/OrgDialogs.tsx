@@ -46,7 +46,7 @@ export function OrgFormDialog({visible, title, initial, onDismiss, onSubmit}: {v
       <Dialog visible={visible} onDismiss={busy ? undefined : onDismiss}>
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Content>
-          <TextInput mode="outlined" label="Name" value={name} onChangeText={t => { setName(t); setError(''); }} autoFocus maxLength={100} onSubmitEditing={submit} returnKeyType="done" error={!!error} testID="org-name" />
+          <TextInput disableFullscreenUI mode="outlined" label="Name" value={name} onChangeText={t => { setName(t); setError(''); }} autoFocus maxLength={100} onSubmitEditing={submit} returnKeyType="done" error={!!error} testID="org-name" />
           <HelperText type="error" visible={!!error}>{error}</HelperText>
           <View style={styles.swatches}>
             {ORG_COLORS.map(c => (

@@ -111,7 +111,7 @@ export function TagsDialog({visible, tags, onDismiss, onSave}: {visible: boolean
       <Dialog visible={visible} onDismiss={onDismiss}>
         <Dialog.Title>Tags</Dialog.Title>
         <Dialog.Content>
-          <TextInput mode="outlined" label="Add a tag" value={input} onChangeText={setInput} onSubmitEditing={add} returnKeyType="done" autoCapitalize="none" right={<TextInput.Icon icon="plus" onPress={add} />} testID="tag-input" />
+          <TextInput disableFullscreenUI mode="outlined" label="Add a tag" value={input} onChangeText={setInput} onSubmitEditing={add} returnKeyType="done" autoCapitalize="none" right={<TextInput.Icon icon="plus" onPress={add} />} testID="tag-input" />
           <HelperText type="error" visible={!!error}>{error}</HelperText>
           <View style={styles.chips}>
             {draft.map(t => (

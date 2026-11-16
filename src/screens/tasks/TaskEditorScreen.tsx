@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, View} from 'react-native';
-import {Appbar, Button, Dialog, Divider, HelperText, List, Portal, SegmentedButtons, Snackbar, Text, TextInput, useTheme} from 'react-native-paper';
+import {Appbar, Button, Dialog, Divider, HelperText, List, Portal, Snackbar, Text, TextInput, useTheme} from 'react-native-paper';
+import {FilterChip} from '../../components/FilterChip';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useForm, Controller} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -195,7 +196,7 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
           control={control}
           name="title"
           render={({field: {onChange, onBlur, value}}) => (
-            <TextInput mode="outlined" label="Title" value={value} onChangeText={onChange} onBlur={onBlur} error={!!errors.title} maxLength={300} autoFocus={!editing} testID="task-title" style={{marginTop: 8}} />
+            <TextInput disableFullscreenUI mode="outlined" label="Title" value={value} onChangeText={onChange} onBlur={onBlur} error={!!errors.title} maxLength={300} autoFocus={!editing} testID="task-title" style={{marginTop: 8}} />
           )}
         />
         <HelperText type="error" visible={!!errors.title}>{errors.title?.message ?? ' '}</HelperText>
@@ -203,30 +204,35 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
           control={control}
           name="description"
           render={({field: {onChange, onBlur, value}}) => (
-            <TextInput mode="outlined" label="Description" value={value} onChangeText={onChange} onBlur={onBlur} multiline numberOfLines={3} testID="task-description" />
+            <TextInput disableFullscreenUI mode="outlined" label="Description" value={value} onChangeText={onChange} onBlur={onBlur} multiline numberOfLines={3} testID="task-description" />
           )}
         />
 
         <Text variant="titleSmall" style={styles.section}>Priority</Text>
-        <SegmentedButtons
-          value={v.priority}
-          onValueChange={p => setValue('priority', p as TaskForm['priority'], {shouldDirty: true})}
-          buttons={PRIORITIES.map(p => ({value: p.key, label: p.label, testID: `priority-${p.key}`, checkedColor: p.color}))}
-        />
+        {/* Chips wrap onto a second line instead of truncating their labels when the system font is large. */}
+        <View style={styles.chipWrap} accessibilityRole="radiogroup">
+          {PRIORITIES.map(p => (
+            <FilterChip key={p.key} selected={v.priority === p.key} onPress={() => setValue('priority', p.key as TaskForm['priority'], {shouldDirty: true})} testID={`priority-${p.key}`}>
+              {p.label}
+            </FilterChip>
+          ))}
+        </View>
 
         {editing && (
           <>
             <Text variant="titleSmall" style={styles.section}>Status</Text>
-            <SegmentedButtons
-              value={v.status}
-              onValueChange={s => setValue('status', s as TaskForm['status'], {shouldDirty: true})}
-              buttons={[
-                {value: 'pending', label: 'Pending', testID: 'status-pending'},
-                {value: 'in_progress', label: 'In progress', testID: 'status-in_progress'},
-                {value: 'cancelled', label: 'Cancelled', testID: 'status-cancelled'},
-                ...(initial?.status === 'completed' ? [{value: 'completed', label: 'Done', testID: 'status-completed'}] : []),
-              ]}
-            />
+            <View style={styles.chipWrap} accessibilityRole="radiogroup">
+              {[
+                {value: 'pending', label: 'Pending'},
+                {value: 'in_progress', label: 'In progress'},
+                {value: 'cancelled', label: 'Cancelled'},
+                ...(initial?.status === 'completed' ? [{value: 'completed', label: 'Done'}] : []),
+              ].map(s => (
+                <FilterChip key={s.value} selected={v.status === s.value} onPress={() => setValue('status', s.value as TaskForm['status'], {shouldDirty: true})} testID={`status-${s.value}`}>
+                  {s.label}
+                </FilterChip>
+              ))}
+            </View>
           </>
         )}
 
@@ -323,6 +329,7 @@ const styles = StyleSheet.create({
   flex: {flex: 1},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24},
   section: {marginTop: 16, marginBottom: 8},
+  chipWrap: {flexDirection: 'row', flexWrap: 'wrap', rowGap: 8},
   divider: {marginVertical: 12},
   subRow: {flexDirection: 'row', alignItems: 'center', minHeight: 44},
   subInput: {flex: 1, fontSize: 16, marginHorizontal: 12, paddingVertical: 6},

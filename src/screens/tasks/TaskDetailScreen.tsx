@@ -97,7 +97,7 @@ export function TaskDetailScreen({route, navigation}: Props) {
         <Appbar.BackAction onPress={() => navigation.goBack()} testID="detail-back" />
         <Appbar.Content title="" />
         <Appbar.Action icon="pencil-outline" onPress={() => navigation.navigate('TaskEditor', {taskId: task.id})} testID="detail-edit" accessibilityLabel="Edit" />
-        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="detail-more" />}>
+        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="detail-more" accessibilityLabel="More actions" />}>
           <Menu.Item leadingIcon="content-copy" title="Duplicate" onPress={() => { setMenu(false); run(async () => { await tasksService.duplicate(task); setToast('Task duplicated'); }); }} />
           <Menu.Item leadingIcon="delete-outline" title="Move to trash" testID="detail-trash" onPress={() => { setMenu(false); setConfirmTrash(true); }} />
         </Menu>

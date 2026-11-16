@@ -1,6 +1,7 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, ScrollView, StyleSheet, View} from 'react-native';
 import {Appbar, Button, Chip, Dialog, IconButton, List, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
+import {FilterChip} from '../../components/FilterChip';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
 import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
@@ -140,7 +141,7 @@ export function TrashScreen({navigation}: Props) {
       <Appbar.Header>
         <Appbar.BackAction onPress={() => navigation.goBack()} />
         <Appbar.Content title="Trash" />
-        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} disabled={!shown.length} testID="trash-menu" />}>
+        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} disabled={!shown.length} testID="trash-menu" accessibilityLabel="Trash actions" />}>
           <Menu.Item leadingIcon="restore" title={`Restore all (${shown.length})`} testID="trash-restore-all" onPress={() => { setMenu(false); restoreAll(); }} />
           <Menu.Item leadingIcon="delete-forever-outline" title={`Empty trash (${shown.length})`} testID="trash-empty" onPress={() => { setMenu(false); setConfirm({type: 'all'}); }} />
         </Menu>
@@ -151,9 +152,9 @@ export function TrashScreen({navigation}: Props) {
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {FILTERS.map(f => (
-            <Chip key={f.key} selected={filter === f.key} showSelectedCheck={false} style={styles.chip} onPress={() => setFilter(f.key)} testID={`trash-filter-${f.key}`}>
+            <FilterChip key={f.key} selected={filter === f.key} onPress={() => setFilter(f.key)} testID={`trash-filter-${f.key}`}>
               {f.label}{f.key === 'all' ? ` ${entries.length}` : counts[f.key] ? ` ${counts[f.key]}` : ''}
-            </Chip>
+            </FilterChip>
           ))}
         </ScrollView>
       </View>

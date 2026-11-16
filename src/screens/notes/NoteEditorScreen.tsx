@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, AppState, StyleSheet, TextInput, View} from 'react-native';
+import {ActivityIndicator, AppState, StyleSheet, TextInput, useWindowDimensions, View} from 'react-native';
 import {useKeyboardHeight} from '../../hooks/useKeyboardHeight';
 import {Appbar, Button, Chip, Dialog, Menu, Portal, Snackbar, Text, useTheme} from 'react-native-paper';
 import {OrgPickerDialog} from '../../components/OrgDialogs';
@@ -101,6 +101,9 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
   // above the system gesture bar.
   const keyboardHeight = useKeyboardHeight();
   const bottomPad = keyboardHeight > 0 ? keyboardHeight : insets.bottom;
+  // Landscape phone with the keyboard open: almost no height is left, so the app bar steps aside to leave room for the text.
+  const {height: windowHeight} = useWindowDimensions();
+  const compact = keyboardHeight > 0 && windowHeight - keyboardHeight < 300;
 
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [banner, setBanner] = useState('');
@@ -324,14 +327,14 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
 
   return (
     <View style={[styles.flex, {backgroundColor: bg}]}>
-      <Appbar.Header style={{backgroundColor: bg}} statusBarHeight={insets.top}>
+      {!compact && <Appbar.Header style={{backgroundColor: bg}} statusBarHeight={insets.top}>
         <Appbar.BackAction onPress={() => navigation.goBack()} testID="editor-back" />
         <Appbar.Content title={statusText} titleStyle={styles.status} testID="save-status" />
-        <Appbar.Action icon={pinned ? 'pin' : 'pin-outline'} onPress={togglePin} testID="editor-pin" />
-        <Appbar.Action icon="palette-outline" onPress={() => setDlg('color')} testID="editor-color" />
-        <Appbar.Action icon="tag-outline" onPress={() => setDlg('tags')} testID="editor-tags" />
-        <Appbar.Action icon="share-variant-outline" onPress={share} testID="editor-share" />
-        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="editor-more" />}>
+        <Appbar.Action icon={pinned ? 'pin' : 'pin-outline'} onPress={togglePin} testID="editor-pin" accessibilityLabel={pinned ? "Unpin note" : "Pin note"} />
+        <Appbar.Action icon="palette-outline" onPress={() => setDlg('color')} testID="editor-color" accessibilityLabel="Note colour" />
+        <Appbar.Action icon="tag-outline" onPress={() => setDlg('tags')} testID="editor-tags" accessibilityLabel="Tags" />
+        <Appbar.Action icon="share-variant-outline" onPress={share} testID="editor-share" accessibilityLabel="Share note" />
+        <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="editor-more" accessibilityLabel="More actions" />}>
           <Menu.Item leadingIcon="folder-outline" title="Move to folder…" testID="editor-folder" onPress={() => { setMenu(false); setDlg('folder'); }} />
           <Menu.Item leadingIcon="shape-outline" title="Category…" testID="editor-category" onPress={() => { setMenu(false); setDlg('category'); }} />
           <Menu.Item
@@ -357,10 +360,10 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
           )}
           <Menu.Item leadingIcon="delete-outline" title="Move to trash" onPress={() => { setMenu(false); setDlg('trash'); }} testID="editor-trash" />
         </Menu>
-      </Appbar.Header>
+      </Appbar.Header>}
 
-      <View style={[styles.flex, {paddingBottom: bottomPad}]}>
-        <TextInput
+      <View style={[styles.flex, {paddingBottom: bottomPad, paddingTop: compact ? insets.top : 0}]}>
+        <TextInput disableFullscreenUI
           value={title}
           onChangeText={setTitle}
           placeholder="Title"
@@ -386,7 +389,7 @@ function EditorBody({initial, navigation}: {initial: Note | null; navigation: Pr
           {format === 'richtext' ? (
             <RichText editor={editor} style={{backgroundColor: bg}} />
           ) : (
-            <TextInput
+            <TextInput disableFullscreenUI
               value={plain}
               onChangeText={setPlain}
               placeholder="Start typing"

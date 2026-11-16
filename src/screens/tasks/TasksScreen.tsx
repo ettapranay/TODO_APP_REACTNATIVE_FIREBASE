@@ -1,6 +1,7 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, RefreshControl, ScrollView, SectionList, StyleSheet, View} from 'react-native';
 import {Appbar, Button, Chip, FAB, Snackbar, Text, useTheme} from 'react-native-paper';
+import {FilterChip} from '../../components/FilterChip';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
 import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
@@ -117,9 +118,9 @@ export function TasksScreen({navigation, route}: Props) {
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {TASK_VIEWS.map(v => (
-            <Chip key={v.key} selected={view === v.key} showSelectedCheck={false} style={styles.chip} onPress={() => setView(v.key)} testID={`view-${v.key}`}>
+            <FilterChip key={v.key} selected={view === v.key} onPress={() => setView(v.key)} testID={`view-${v.key}`}>
               {v.label}
-            </Chip>
+            </FilterChip>
           ))}
         </ScrollView>
       </View>

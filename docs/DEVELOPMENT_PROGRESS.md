@@ -16,7 +16,7 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 | M9 Archive and trash | Done (emulator-tested) | Unified Trash (5 types), restore / delete forever / empty, retention 7-90 days, automatic cleanup on app start, archive + archived search |
 | M10 Offline SQLite + sync | Done (emulator-tested: notes; tasks/checklists via unit tests) | SQLite is the source of truth, outbox + background sync, field-level merge with conflict copies, sync status UI, local search/trash. See `OFFLINE_SYNC_ARCHITECTURE.md` |
 | M11 Reminders / notifications | Done (emulator-tested on Android 15) | Task reminders as exact Android alarms (Notifee), works with the app closed, Mark done / Snooze buttons, tap opens the task, survives reboot, cleared on sign-out |
-| M12 UI refinement | Not started | |
+| M12 UI refinement | Done (emulator-tested: light theme, landscape, 1.5x font) | Light theme verified, default note colour / sort settings, notes list/grid toggle, responsive columns, landscape keyboard fix, clear selected-chip state, large-font fixes, accessibility labels. See `UI_UX_DESIGN.md` |
 | M13 Emulator testing | Partial (M3 only) | |
 | M14 Regression + APK | Not started | Release signing keystore not yet configured |
 
@@ -87,3 +87,13 @@ Architecture: React Native 0.88 (CLI) + TypeScript, React Native Firebase 27 (Au
 - Dev-only: Profile > Developer > "Create task, reminder in 1 min".
 - Tests: 131 unit tests in 13 suites (reminder planning: 11).
 - Known limits: reminders only for tasks (notes have none); no per-task custom snooze length; a phone that is off at the reminder time shows nothing later (missed reminders are not replayed); Android 12 and older not tested.
+
+### M12 notes
+- **Settings added:** default colour for new notes (swatches, previewed in the current theme) and default sort; both persisted on the device. The editor already used the default colour.
+- **Notes list / grid:** toggle in the notes app bar (remembered). Columns follow the window width (`src/utils/layout.ts`, 8 unit tests): list 1 / 2, grid 2 / 3 / 4; Home tiles 2 / 3 / 4.
+- **Selected state:** the Tasks / Trash / Search filter chips looked identical selected and unselected in the light theme. New `FilterChip`: outlined off, filled + check mark on. Also used for Priority, Status, Sort and Trash retention.
+- **Large fonts (system scale 1.5):** Priority ("Medi...", "Urge...") and Profile sort ("Modifie...") truncated; the Trash retention control ran past the right margin even at normal size; a switch title was cut off. All fixed with wrapping chips / multi-line titles.
+- **Landscape:** Android's full-screen keyboard (extract UI) covered the editor: `disableFullscreenUI` on all 13 text inputs. With the keyboard open in landscape the note editor hides its app bar so the text and toolbar are visible. Forms are capped at 640 dp wide.
+- **Accessibility:** labels on 11 icon-only buttons.
+- Tests: 137 unit tests in 14 suites.
+- Left as is: the `Untitled` / `Reminder test ...` / `Offline note ...` records from earlier device tests are still in the test account.

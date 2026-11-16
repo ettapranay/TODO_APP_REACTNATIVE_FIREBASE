@@ -94,7 +94,7 @@ export function OrganizeScreen({navigation, route}: Props) {
                 <Menu
                   visible={menuFor === item.id}
                   onDismiss={() => setMenuFor(null)}
-                  anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenuFor(item.id)} testID={`org-more-${item.name}`} />}>
+                  anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenuFor(item.id)} testID={`org-more-${item.name}`} accessibilityLabel={`More actions for ${item.name}`} />}>
                   <Menu.Item leadingIcon="pencil-outline" title="Rename / color" testID="org-rename" onPress={() => { setMenuFor(null); setForm({mode: 'rename', item}); }} />
                   <Menu.Item leadingIcon="delete-outline" title="Delete" testID="org-delete" onPress={() => { setMenuFor(null); setConfirm(item); }} />
                 </Menu>

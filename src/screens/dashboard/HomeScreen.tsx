@@ -1,5 +1,6 @@
 import React, {useCallback, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
+import {chunk, homeTileColumns} from '../../utils/layout';
 import {Appbar, Card, FAB, Text, useTheme} from 'react-native-paper';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
 import {useFocusEffect} from '@react-navigation/native';
@@ -16,6 +17,7 @@ type Props = NativeStackScreenProps<MainStackParamList, 'Home'>;
 // Interim dashboard (notes + checklists). Tasks, folders, search arrive with M7-M9.
 export function HomeScreen({navigation}: Props) {
   const theme = useTheme();
+  const {width} = useWindowDimensions();
   const name = useAuthStore(s => s.displayName);
   const {pinned, items, loaded, refresh} = useNotesStore();
   useFocusEffect(useCallback(() => void refresh(), [refresh]));
@@ -34,12 +36,26 @@ export function HomeScreen({navigation}: Props) {
     </Card>
   );
 
+  const c = theme.colors;
+  const tiles = [
+    {id: 'tile-notes', icon: 'note-text-outline', title: 'All notes', subtitle: loaded ? `${count}${items.length >= 30 ? '+' : ''} notes` : undefined, bg: c.primaryContainer, fg: c.onPrimaryContainer, onPress: () => navigation.navigate('Notes')},
+    {id: 'tile-checklists', icon: 'checkbox-multiple-marked-outline', title: 'Checklists', bg: c.secondaryContainer, fg: c.onSecondaryContainer, onPress: () => navigation.navigate('Checklists')},
+    {id: 'tile-tasks', icon: 'check-circle-outline', title: 'Tasks', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Tasks')},
+    {id: 'tile-calendar', icon: 'calendar-month-outline', title: 'Calendar', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Calendar')},
+    {id: 'tile-today', icon: 'calendar-today', title: 'Today', bg: c.surfaceVariant, fg: c.onSurfaceVariant, onPress: () => navigation.navigate('Tasks', {view: 'today'})},
+    {id: 'tile-overdue', icon: 'alert-circle-outline', title: 'Overdue', bg: c.surfaceVariant, fg: c.onSurfaceVariant, onPress: () => navigation.navigate('Tasks', {view: 'overdue'})},
+    {id: 'tile-folders', icon: 'folder-outline', title: 'Folders', bg: c.secondaryContainer, fg: c.onSecondaryContainer, onPress: () => navigation.navigate('Organize', {tab: 'folders'})},
+    {id: 'tile-categories', icon: 'shape-outline', title: 'Categories', bg: c.secondaryContainer, fg: c.onSecondaryContainer, onPress: () => navigation.navigate('Organize', {tab: 'categories'})},
+    {id: 'tile-archive', icon: 'archive-outline', title: 'Archive', bg: c.surfaceVariant, fg: c.onSurfaceVariant, onPress: () => navigation.navigate('Notes', {view: 'archive'})},
+    {id: 'tile-trash', icon: 'delete-outline', title: 'Trash', bg: c.surfaceVariant, fg: c.onSurfaceVariant, onPress: () => navigation.navigate('Trash')},
+  ];
+
   return (
     <View style={{flex: 1, backgroundColor: theme.colors.background}}>
       <Appbar.Header>
         <Appbar.Content title="Notes & Tasks" />
         <SyncIndicator />
-        <Appbar.Action icon="account-circle-outline" onPress={() => navigation.navigate('Profile')} testID="open-profile" />
+        <Appbar.Action icon="account-circle-outline" onPress={() => navigation.navigate('Profile')} testID="open-profile" accessibilityLabel="Profile and settings" />
       </Appbar.Header>
       <ScrollView contentContainerStyle={{paddingBottom: 96}}>
         <Text variant="headlineSmall" style={styles.welcome} testID="welcome">
@@ -49,36 +65,16 @@ export function HomeScreen({navigation}: Props) {
           <MaterialDesignIcons name="magnify" size={24} color={theme.colors.onSurfaceVariant} />
           <Text style={{marginLeft: 12, color: theme.colors.onSurfaceVariant}}>Search notes, tasks, checklists</Text>
         </Pressable>
-        <View style={styles.tiles}>
-          <Tile id="tile-notes" icon="note-text-outline" title="All notes" subtitle={loaded ? `${count}${items.length >= 30 ? '+' : ''} notes` : undefined}
-            bg={theme.colors.primaryContainer} fg={theme.colors.onPrimaryContainer} onPress={() => navigation.navigate('Notes')} />
-          <Tile id="tile-checklists" icon="checkbox-multiple-marked-outline" title="Checklists"
-            bg={theme.colors.secondaryContainer} fg={theme.colors.onSecondaryContainer} onPress={() => navigation.navigate('Checklists')} />
-        </View>
-        <View style={styles.tiles}>
-          <Tile id="tile-tasks" icon="check-circle-outline" title="Tasks"
-            bg={theme.colors.tertiaryContainer} fg={theme.colors.onTertiaryContainer} onPress={() => navigation.navigate('Tasks')} />
-          <Tile id="tile-calendar" icon="calendar-month-outline" title="Calendar"
-            bg={theme.colors.tertiaryContainer} fg={theme.colors.onTertiaryContainer} onPress={() => navigation.navigate('Calendar')} />
-        </View>
-        <View style={styles.tiles}>
-          <Tile id="tile-today" icon="calendar-today" title="Today"
-            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Tasks', {view: 'today'})} />
-          <Tile id="tile-overdue" icon="alert-circle-outline" title="Overdue"
-            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Tasks', {view: 'overdue'})} />
-        </View>
-        <View style={styles.tiles}>
-          <Tile id="tile-folders" icon="folder-outline" title="Folders"
-            bg={theme.colors.secondaryContainer} fg={theme.colors.onSecondaryContainer} onPress={() => navigation.navigate('Organize', {tab: 'folders'})} />
-          <Tile id="tile-categories" icon="shape-outline" title="Categories"
-            bg={theme.colors.secondaryContainer} fg={theme.colors.onSecondaryContainer} onPress={() => navigation.navigate('Organize', {tab: 'categories'})} />
-        </View>
-        <View style={styles.tiles}>
-          <Tile id="tile-archive" icon="archive-outline" title="Archive"
-            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Notes', {view: 'archive'})} />
-          <Tile id="tile-trash" icon="delete-outline" title="Trash"
-            bg={theme.colors.surfaceVariant} fg={theme.colors.onSurfaceVariant} onPress={() => navigation.navigate('Trash')} />
-        </View>
+        {chunk(tiles, homeTileColumns(width)).map((row, i) => (
+          <View key={i} style={styles.tiles}>
+            {row.map(t => (
+              <Tile key={t.id} {...t} />
+            ))}
+            {Array.from({length: homeTileColumns(width) - row.length}).map((_, k) => (
+              <View key={`pad${k}`} style={styles.tile} />
+            ))}
+          </View>
+        ))}
         {pinned.length > 0 && <Text variant="labelLarge" style={[styles.section, {color: theme.colors.primary}]}>Pinned</Text>}
         {pinned.slice(0, 3).map(n => (
           <NoteCard key={n.id} note={n} onPress={x => navigation.navigate('NoteEditor', {noteId: x.id})} />
