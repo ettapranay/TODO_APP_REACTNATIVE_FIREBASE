@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {StatusBar, useColorScheme} from 'react-native';
+import {AppState, StatusBar, useColorScheme} from 'react-native';
 import {PaperProvider} from 'react-native-paper';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer, DarkTheme as NavDark, DefaultTheme as NavLight} from '@react-navigation/native';
@@ -8,13 +8,14 @@ import {useAuthStore} from './src/store/authStore';
 import {useSettingsStore} from './src/store/settingsStore';
 import {useNotesStore} from './src/store/notesStore';
 import notifee from '@notifee/react-native';
-import {navigationRef, openTask} from './src/navigation/navigationRef';
+import {navigationRef, openEvent, openTask} from './src/navigation/navigationRef';
 import {handleReminderEvent} from './src/reminders/events';
 import {clearAllReminders, startReminderScheduling, stopReminderScheduling} from './src/reminders/scheduler';
 import {syncRuntime} from './src/sync/runtime';
 import {useSyncStore} from './src/store/syncStore';
 import {trashService} from './src/services/trash/trashService';
 import {darkTheme, lightTheme} from './src/theme';
+import {useAppLockStore} from './src/store/appLockStore';
 
 export default function App() {
   const system = useColorScheme();
@@ -45,16 +46,19 @@ export default function App() {
     if (!uid) void clearAllReminders();
   }, [uid, ready]);
 
-  // Tapping a reminder opens the task: while the app runs (foreground event) and when the tap started the app (initial notification).
+  // Tapping a reminder opens the task or event: while the app runs (foreground event) and when the tap started the app (initial notification).
   useEffect(() => {
     if (!uid || !ready) return;
-    const off = notifee.onForegroundEvent(e => void handleReminderEvent(e, openTask));
+    const off = notifee.onForegroundEvent(e => void handleReminderEvent(e, openTask, openEvent));
     const t = setTimeout(() => {
       notifee
         .getInitialNotification()
         .then(n => {
-          const id = n?.notification.data?.taskId;
-          if (n?.pressAction.id === 'default' && typeof id === 'string') openTask(id);
+          if (n?.pressAction.id !== 'default') return;
+          const taskId = n?.notification.data?.taskId;
+          const eventId = n?.notification.data?.eventId;
+          if (typeof eventId === 'string') openEvent(eventId);
+          else if (typeof taskId === 'string') openTask(taskId);
         })
         .catch(() => {});
     }, 600);
@@ -78,6 +82,16 @@ export default function App() {
   useEffect(() => {
     useNotesStore.getState().reset();
   }, [uid]);
+
+  // App lock: leaving the app (background/inactive) re-locks immediately when the PIN lock is on. No grace period in v1.
+  const appLockEnabled = useSettingsStore(s => s.appLockEnabled);
+  useEffect(() => {
+    if (!appLockEnabled) return;
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background' || state === 'inactive') useAppLockStore.getState().setLocked(true);
+    });
+    return () => sub.remove();
+  }, [appLockEnabled]);
 
   const navTheme = {
     ...(dark ? NavDark : NavLight),

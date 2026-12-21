@@ -57,6 +57,9 @@ export class TasksRepository extends FirestoreRepo<Task, TaskInput> {
   listInCategory(categoryId: string, page?: PageRequest) {
     return this.page([where('categoryId', '==', categoryId), where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
   }
+  listInProject(projectId: string, page?: PageRequest) {
+    return this.page([where('projectId', '==', projectId), where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
 
   /**
    * Completes a task. For a recurring task the completion and the creation of the next occurrence happen in ONE atomic

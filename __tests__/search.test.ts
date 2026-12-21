@@ -5,7 +5,10 @@ import {buildDocs, normalize, pushRecent, search, suggest, tagCounts, tokenize} 
 
 const base = {version: 1, isDeleted: false, deletedAt: null, createdAt: new Date(2026, 0, 1), updatedAt: new Date(2026, 5, 1)};
 const note = (o: Partial<Note>): Note => ({...base, id: 'n', title: '', content: '', contentFormat: 'plain', color: 'default', isPinned: false, isArchived: false, folderId: null, categoryId: null, tags: [], ...o});
-const task = (o: Partial<Task>): Task => ({...base, id: 't', title: '', description: '', priority: 'medium', status: 'pending', isCompleted: false, startDate: null, dueDate: null, reminderAt: null, recurrence: null, folderId: null, categoryId: null, subtasks: [], completedAt: null, ...o});
+const task = (o: Partial<Task>): Task => ({
+  ...base, id: 't', title: '', description: '', priority: 'medium', status: 'pending', isCompleted: false, startDate: null, dueDate: null, reminderAt: null,
+  recurrence: null, folderId: null, categoryId: null, projectId: null, subtasks: [], dependsOn: [], boardColumn: 'todo', completedAt: null, ...o,
+});
 const list = (o: Partial<Checklist>): Checklist => ({...base, id: 'c', title: '', description: '', items: [], moveCompleted: false, noteId: null, folderId: null, ...o});
 const folder = (id: string, name: string): Folder => ({...base, id, name, color: 'default'});
 const rich = (text: string) => JSON.stringify({type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text}]}]});

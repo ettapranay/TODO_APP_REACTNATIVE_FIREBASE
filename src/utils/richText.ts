@@ -70,6 +70,71 @@ export function docToPlainText(doc: JSONContent): string {
 
 export const richContentToPlain = (content: string) => docToPlainText(parseDoc(content));
 
+const MARK_WRAP: Record<string, string> = {bold: '**', italic: '_', strike: '~~', code: '`'};
+function textWithMarks(node: JSONContent): string {
+  let text = node.text ?? '';
+  for (const m of node.marks ?? []) {
+    const wrap = MARK_WRAP[m.type];
+    if (wrap) text = `${wrap}${text}${wrap}`;
+  }
+  return text;
+}
+
+/** Markdown rendering of a doc: bold/italic/strike/code marks, headings, lists and code blocks. Underline, color,
+ * highlight and text-alignment have no plain-Markdown equivalent and are dropped (a documented v1 export limitation). */
+export function docToMarkdown(doc: JSONContent): string {
+  const lines: string[] = [];
+  const walk = (node: JSONContent, prefix = ''): void => {
+    if (node.type === 'text') {
+      lines[lines.length - 1] += textWithMarks(node);
+      return;
+    }
+    if (node.type === 'hardBreak') {
+      lines.push('');
+      return;
+    }
+    if (node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList') {
+      (node.content ?? []).forEach((item, i) => {
+        const marker =
+          node.type === 'bulletList' ? '- ' : node.type === 'orderedList' ? `${i + 1}. ` : item.attrs?.checked ? '- [x] ' : '- [ ] ';
+        walk(item, marker);
+      });
+      return;
+    }
+    if (node.type === 'listItem' || node.type === 'taskItem') {
+      (node.content ?? []).forEach((c, idx) => walk(c, idx === 0 ? prefix : ''));
+      return;
+    }
+    if (node.type === 'heading') {
+      const level = Math.min(Math.max(Number(node.attrs?.level) || 1, 1), 6);
+      lines.push('#'.repeat(level) + ' ');
+      (node.content ?? []).forEach(c => walk(c));
+      return;
+    }
+    if (node.type === 'codeBlock') {
+      lines.push('```');
+      (node.content ?? []).forEach(c => walk(c));
+      lines.push('```');
+      return;
+    }
+    if (node.type === 'horizontalRule') {
+      lines.push('---');
+      return;
+    }
+    if (BLOCKS.has(node.type ?? '')) {
+      lines.push(prefix);
+      (node.content ?? []).forEach((c, idx) => walk(c, idx === 0 ? '' : prefix));
+      return;
+    }
+    (node.content ?? []).forEach(c => walk(c, prefix));
+  };
+  if (!lines.length) lines.push('');
+  (doc.content ?? []).forEach(n => walk(n));
+  return lines.join('\n').replace(/^\n+/, '').replace(/\s+$/, '');
+}
+
+export const richContentToMarkdown = (content: string) => docToMarkdown(parseDoc(content));
+
 export function isDocEmpty(doc: JSONContent): boolean {
   return docToPlainText(doc).trim() === '' && !hasNonTextContent(doc);
 }

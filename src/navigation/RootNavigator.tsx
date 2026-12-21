@@ -23,6 +23,18 @@ import {CalendarScreen} from '../screens/tasks/CalendarScreen';
 import {ChecklistsListScreen} from '../screens/checklists/ChecklistsListScreen';
 import {ChecklistEditorScreen} from '../screens/checklists/ChecklistEditorScreen';
 import {NoteEditorScreen} from '../screens/notes/NoteEditorScreen';
+import {HabitsListScreen} from '../screens/habits/HabitsListScreen';
+import {HabitEditorScreen} from '../screens/habits/HabitEditorScreen';
+import {HabitDetailScreen} from '../screens/habits/HabitDetailScreen';
+import {GoalsListScreen} from '../screens/goals/GoalsListScreen';
+import {GoalEditorScreen} from '../screens/goals/GoalEditorScreen';
+import {ProjectsListScreen} from '../screens/projects/ProjectsListScreen';
+import {KanbanScreen} from '../screens/projects/KanbanScreen';
+import {EventEditorScreen} from '../screens/events/EventEditorScreen';
+import {CalendarYearScreen} from '../screens/tasks/CalendarYearScreen';
+import {LockScreen} from '../screens/auth/LockScreen';
+import {SetPinScreen} from '../screens/auth/SetPinScreen';
+import {useAppLockStore} from '../store/appLockStore';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const MainStack = createNativeStackNavigator<MainStackParamList>();
@@ -34,8 +46,12 @@ export function RootNavigator() {
   const onboardingSeen = useSettingsStore(s => s.onboardingSeen);
 
   const dbReady = useSyncStore(s => s.ready);
+  const appLockEnabled = useSettingsStore(s => s.appLockEnabled);
+  const locked = useAppLockStore(s => s.locked);
 
   if (initializing || !hydrated || (user && !dbReady)) return <SplashScreen />;
+
+  if (user && dbReady && appLockEnabled && locked) return <LockScreen />;
 
   if (!user) {
     return (
@@ -64,11 +80,21 @@ export function RootNavigator() {
       <MainStack.Screen name="TaskDetail" component={TaskDetailScreen} options={{headerShown: false}} />
       <MainStack.Screen name="TaskEditor" component={TaskEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
       <MainStack.Screen name="Calendar" component={CalendarScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="CalendarYear" component={CalendarYearScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="EventEditor" component={EventEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
+      <MainStack.Screen name="Board" component={KanbanScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="Projects" component={ProjectsListScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="Habits" component={HabitsListScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="HabitEditor" component={HabitEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
+      <MainStack.Screen name="HabitDetail" component={HabitDetailScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="Goals" component={GoalsListScreen} options={{headerShown: false}} />
+      <MainStack.Screen name="GoalEditor" component={GoalEditorScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
       <MainStack.Screen name="Search" component={SearchScreen} options={{headerShown: false, animation: 'fade'}} />
       <MainStack.Screen name="Organize" component={OrganizeScreen} options={{headerShown: false}} />
       <MainStack.Screen name="Trash" component={TrashScreen} options={{headerShown: false}} />
       <MainStack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{headerShown: false}} />
       <MainStack.Screen name="Profile" component={ProfileScreen} options={{title: 'Profile & settings'}} />
+      <MainStack.Screen name="SetPin" component={SetPinScreen} options={{headerShown: false, animation: 'slide_from_bottom'}} />
     </MainStack.Navigator>
   );
 }

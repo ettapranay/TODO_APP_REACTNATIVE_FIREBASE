@@ -2,7 +2,7 @@ import notifee, {EventType, type Event} from '@notifee/react-native';
 import {getAuth, onAuthStateChanged} from '@react-native-firebase/auth';
 import {tasksRepository} from '../repositories';
 import {syncRuntime} from '../sync/runtime';
-import {TASK_PREFIX} from './plan';
+import {EVENT_PREFIX, TASK_PREFIX} from './plan';
 import {snooze, syncReminders} from './scheduler';
 
 /** Waits (briefly) for the signed-in user; in a background wake-up the app has not started the auth listener yet. */
@@ -40,12 +40,18 @@ async function completeTask(taskId: string) {
 }
 
 /**
- * Handles a tap on a notification or on one of its buttons. `onOpen` is called for a tap while the app is running; when the app was
- * closed, Android starts it and App.tsx reads the initial notification instead.
+ * Handles a tap on a notification or on one of its buttons. `onOpenTask`/`onOpenEvent` are called for a tap while the app is
+ * running; when the app was closed, Android starts it and App.tsx reads the initial notification instead. Event reminders have
+ * no action buttons (no "done" concept, no snooze - documented cut), so only the plain tap-to-open path applies to them.
  */
-export async function handleReminderEvent(event: Event, onOpen?: (taskId: string) => void): Promise<void> {
+export async function handleReminderEvent(event: Event, onOpenTask?: (taskId: string) => void, onOpenEvent?: (eventId: string) => void): Promise<void> {
   const {type, detail} = event;
   const n = detail.notification;
+  const eventId = (n?.data?.eventId as string | undefined) ?? (n?.id?.startsWith(EVENT_PREFIX) ? n.id.slice(EVENT_PREFIX.length) : undefined);
+  if (eventId) {
+    if (type === EventType.PRESS) onOpenEvent?.(eventId);
+    return;
+  }
   const taskId = (n?.data?.taskId as string | undefined) ?? (n?.id?.startsWith(TASK_PREFIX) ? n.id.slice(TASK_PREFIX.length) : undefined);
 
   if (type === EventType.ACTION_PRESS && taskId) {
@@ -58,5 +64,5 @@ export async function handleReminderEvent(event: Event, onOpen?: (taskId: string
     }
     return;
   }
-  if (type === EventType.PRESS && taskId) onOpen?.(taskId);
+  if (type === EventType.PRESS && taskId) onOpenTask?.(taskId);
 }

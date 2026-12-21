@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, View} from 'react-native';
+import {ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, TextInput as RNTextInput, View} from 'react-native';
 import {Appbar, Button, Dialog, Divider, HelperText, List, Portal, Snackbar, Text, TextInput, useTheme} from 'react-native-paper';
 import {FilterChip} from '../../components/FilterChip';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
@@ -11,17 +11,20 @@ import type {MainStackParamList} from '../../navigation/types';
 import {ensureReminderPermission} from '../../reminders/scheduler';
 import {ConflictError} from '../../models/common';
 import type {Task, TaskInput} from '../../models/task';
+import {tasksRepository} from '../../repositories';
 import {tasksService} from '../../services/tasks/tasksService';
 import {FieldRow, pickDateTime} from '../../components/DateTimeField';
 import {RecurrenceDialog} from '../../components/RecurrenceDialog';
 import {OrgPickerDialog} from '../../components/OrgDialogs';
 import {useOrganization} from '../../hooks/useOrganization';
 import {categoriesService, foldersService, nameOf} from '../../services/organization/organizationService';
+import {projectsService} from '../../services/projects/projectsService';
 import {useKeyboardHeight} from '../../hooks/useKeyboardHeight';
 import {PRIORITIES} from '../../theme/priority';
 import {computeReminder, inferReminderMode, REMINDER_MODES, type ReminderMode} from '../../utils/reminderPresets';
 import {describeRecurrence} from '../../utils/recurrence';
 import {combineDateTime, hasDueTime} from '../../utils/taskViews';
+import {canAddDependency, MAX_DEPENDENCIES} from '../../utils/taskDeps';
 import {friendlyError} from '../../utils/firebaseErrors';
 import {newId} from '../../utils/id';
 import {taskFormSchema, type TaskForm} from '../../utils/validation';
@@ -36,17 +39,18 @@ export function TaskEditorScreen({route, navigation}: Props) {
   const taskId = route.params?.taskId;
   const theme = useTheme();
   const [task, setTask] = useState<Task | null>(null);
-  const [loading, setLoading] = useState(!!taskId);
+  const [allTasks, setAllTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    if (!taskId) return;
     setLoading(true);
     setError('');
     try {
-      const t = await tasksService.get(taskId);
-      if (!t) setError('This task no longer exists.');
+      const [t, others] = await Promise.all([taskId ? tasksService.get(taskId) : Promise.resolve(null), tasksRepository.listEverything()]);
+      if (taskId && !t) setError('This task no longer exists.');
       setTask(t);
+      setAllTasks(others);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -67,10 +71,10 @@ export function TaskEditorScreen({route, navigation}: Props) {
       </View>
     );
   }
-  return <Form initial={task} presetDue={route.params?.dueDate} navigation={navigation} />;
+  return <Form initial={task} allTasks={allTasks} presetDue={route.params?.dueDate} navigation={navigation} />;
 }
 
-function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue?: number; navigation: Props['navigation']}) {
+function Form({initial, allTasks, presetDue, navigation}: {initial: Task | null; allTasks: Task[]; presetDue?: number; navigation: Props['navigation']}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
@@ -88,7 +92,10 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
       recurrence: initial?.recurrence ?? null,
       folderId: initial?.folderId ?? null,
       categoryId: initial?.categoryId ?? null,
+      projectId: initial?.projectId ?? null,
       subtasks: initial?.subtasks ?? [],
+      dependsOn: initial?.dependsOn ?? [],
+      boardColumn: initial?.boardColumn ?? 'todo',
     }),
     [initial, presetDue],
   );
@@ -107,7 +114,8 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reminderMode, v.dueDate, customReminder]);
 
-  const [dlg, setDlg] = useState<'repeat' | 'reminder' | 'discard' | 'folder' | 'category' | null>(null);
+  const [dlg, setDlg] = useState<'repeat' | 'reminder' | 'discard' | 'folder' | 'category' | 'project' | 'depends' | null>(null);
+  const byId = useMemo(() => new Map(allTasks.map(t => [t.id, t])), [allTasks]);
   const org = useOrganization();
   const [newSub, setNewSub] = useState('');
   const [banner, setBanner] = useState('');
@@ -143,6 +151,14 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
       }),
     );
 
+  const toggleDependency = (depId: string) => {
+    const has = v.dependsOn.includes(depId);
+    if (has) return setValue('dependsOn', v.dependsOn.filter(id => id !== depId), {shouldDirty: true, shouldValidate: true});
+    if (v.dependsOn.length >= MAX_DEPENDENCIES) return setBanner(`A task can depend on at most ${MAX_DEPENDENCIES} other tasks.`);
+    if (!canAddDependency(initial?.id ?? null, depId, byId)) return setBanner('That task cannot be added (it already depends on this one).');
+    setValue('dependsOn', [...v.dependsOn, depId], {shouldDirty: true, shouldValidate: true});
+  };
+
   const addSub = () => {
     const t = newSub.trim();
     if (!t) return;
@@ -165,7 +181,10 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
         recurrence: f.recurrence ? {...f.recurrence, until: f.recurrence.until ?? undefined} : null,
         folderId: f.folderId,
         categoryId: f.categoryId,
+        projectId: f.projectId,
         subtasks: f.subtasks.map(s => ({...s, title: s.title.trim()})),
+        dependsOn: f.dependsOn,
+        boardColumn: f.boardColumn,
       };
       if (initial) await tasksService.update(initial, input);
       else await tasksService.create(input);
@@ -251,6 +270,11 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
           onClear={() => setValue('folderId', null, {shouldDirty: true})} testID="task-folder" />
         <FieldRow icon="shape-outline" label="Category" valueText={nameOf(org.categories, v.categoryId) ?? undefined} placeholder="No category" onPress={() => setDlg('category')}
           onClear={() => setValue('categoryId', null, {shouldDirty: true})} testID="task-category" />
+        <FieldRow icon="view-column-outline" label="Project" valueText={nameOf(org.projects, v.projectId) ?? undefined} placeholder="No project" onPress={() => setDlg('project')}
+          onClear={() => setValue('projectId', null, {shouldDirty: true})} testID="task-project" />
+        <FieldRow icon="link-variant" label="Blocked by"
+          valueText={v.dependsOn.length ? `${v.dependsOn.length} task(s)` : undefined} placeholder="No dependencies" onPress={() => setDlg('depends')}
+          onClear={v.dependsOn.length ? () => setValue('dependsOn', [], {shouldDirty: true, shouldValidate: true}) : undefined} testID="task-depends" />
 
         <Divider style={styles.divider} />
         <Text variant="titleSmall" style={styles.section}>Subtasks{v.subtasks.length ? ` · ${subtaskDone}/${v.subtasks.length}` : ''}</Text>
@@ -287,6 +311,9 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
       <OrgPickerDialog visible={dlg === 'category'} title="Category" noneLabel="No category" items={org.categories} value={v.categoryId} onDismiss={() => setDlg(null)}
         onPick={id => setValue('categoryId', id, {shouldDirty: true})}
         onCreate={async (name, c) => { const id = await categoriesService.create({name, color: c}); await org.reload(); return id; }} />
+      <OrgPickerDialog visible={dlg === 'project'} title="Project" noneLabel="No project" items={org.projects} value={v.projectId} onDismiss={() => setDlg(null)}
+        onPick={id => setValue('projectId', id, {shouldDirty: true})}
+        onCreate={async (name, c) => { const id = await projectsService.create({name, color: c}); await org.reload(); return id; }} />
       <RecurrenceDialog visible={dlg === 'repeat'} value={v.recurrence ? {...v.recurrence, until: v.recurrence.until ?? null} : null} onDismiss={() => setDlg(null)}
         onSave={r => setValue('recurrence', r, {shouldDirty: true, shouldValidate: true})} />
 
@@ -310,6 +337,27 @@ function Form({initial, presetDue, navigation}: {initial: Task | null; presetDue
               />
             ))}
           </Dialog.Content>
+        </Dialog>
+        <Dialog visible={dlg === 'depends'} onDismiss={() => setDlg(null)} style={{maxHeight: '80%'}}>
+          <Dialog.Title>Blocked by</Dialog.Title>
+          <Dialog.ScrollArea style={{paddingHorizontal: 0}}>
+            <FlatList
+              data={allTasks.filter(t => t.id !== initial?.id && !t.isDeleted)}
+              keyExtractor={t => t.id}
+              renderItem={({item}) => (
+                <Pressable style={styles.subRow} onPress={() => toggleDependency(item.id)} testID={`task-depends-${item.id}`}>
+                  <MaterialDesignIcons
+                    name={v.dependsOn.includes(item.id) ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                    size={24}
+                    color={v.dependsOn.includes(item.id) ? theme.colors.primary : theme.colors.onSurfaceVariant}
+                  />
+                  <Text style={{marginLeft: 12, flex: 1}} numberOfLines={1}>{item.title || 'Untitled task'}</Text>
+                </Pressable>
+              )}
+              ListEmptyComponent={<Text style={{padding: 16}}>No other tasks yet.</Text>}
+            />
+          </Dialog.ScrollArea>
+          <Dialog.Actions><Button onPress={() => setDlg(null)} testID="task-depends-done">Done</Button></Dialog.Actions>
         </Dialog>
         <Dialog visible={dlg === 'discard'} onDismiss={() => setDlg(null)}>
           <Dialog.Title>Discard changes?</Dialog.Title>

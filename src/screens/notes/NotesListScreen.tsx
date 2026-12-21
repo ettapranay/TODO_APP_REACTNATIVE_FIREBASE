@@ -91,6 +91,10 @@ export function NotesListScreen({navigation, route}: Props) {
         return guard(() => notesService.duplicate(n), {text: 'Note duplicated'});
       case 'share':
         return guard(() => notesService.share(n));
+      case 'exportMarkdown':
+        return guard(() => notesService.exportMarkdown(n));
+      case 'exportPdf':
+        return guard(() => notesService.exportPdf(n));
       case 'delete':
         return guard(() => notesService.moveToTrash(n), {text: 'Moved to trash', undo: async () => void (await notesService.restore({...n, version: n.version + 1}))});
       case 'unarchive':

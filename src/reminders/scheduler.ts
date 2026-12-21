@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import notifee, {AndroidImportance, AuthorizationStatus, TriggerType, type TimestampTrigger} from '@notifee/react-native';
 import {onDataChanged} from '../repositories/dataVersion';
-import {tasksRepository} from '../repositories';
-import {SNOOZE_MINUTES, SNOOZE_PREFIX, TASK_PREFIX, openTaskIdsOf, planReminders, reconcile, type PlannedReminder} from './plan';
+import {eventsRepository, tasksRepository} from '../repositories';
+import {EVENT_PREFIX, SNOOZE_MINUTES, SNOOZE_PREFIX, TASK_PREFIX, openTaskIdsOf, planEventReminders, planReminders, reconcile, type PlannedReminder} from './plan';
 
 export const CHANNEL_ID = 'task-reminders';
 const ASKED_KEY = 'reminders.permissionAsked';
@@ -43,7 +43,12 @@ export async function ensureReminderPermission(): Promise<PermissionState> {
   return s;
 }
 
-async function show(at: number, id: string, title: string, body: string, data: Record<string, string>) {
+const TASK_ACTIONS = [
+  {title: 'Mark done', pressAction: {id: 'done'}},
+  {title: `Snooze ${SNOOZE_MINUTES} min`, pressAction: {id: 'snooze'}},
+];
+
+async function show(at: number, id: string, title: string, body: string, data: Record<string, string>, actions: {title: string; pressAction: {id: string}}[] = []) {
   const trigger: TimestampTrigger = {type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: {allowWhileIdle: true}};
   await notifee.createTriggerNotification(
     {
@@ -55,10 +60,7 @@ async function show(at: number, id: string, title: string, body: string, data: R
         channelId: CHANNEL_ID,
         smallIcon: 'ic_stat_notification',
         pressAction: {id: 'default', launchActivity: 'default'},
-        actions: [
-          {title: 'Mark done', pressAction: {id: 'done'}},
-          {title: `Snooze ${SNOOZE_MINUTES} min`, pressAction: {id: 'snooze'}},
-        ],
+        actions,
         showTimestamp: true,
         timestamp: at,
       },
@@ -67,7 +69,9 @@ async function show(at: number, id: string, title: string, body: string, data: R
   );
 }
 
-const schedule = (r: PlannedReminder) => show(r.at, r.id, r.title, r.body, {taskId: r.taskId, sig: r.sig});
+const scheduleTask = (r: PlannedReminder) => show(r.at, r.id, r.title, r.body, {taskId: r.taskId, sig: r.sig}, TASK_ACTIONS);
+// Events have no "done"/snooze concept (and no snooze support, documented cut): a plain tap-to-open notification.
+const scheduleEvent = (r: PlannedReminder) => show(r.at, r.id, r.title, r.body, {eventId: r.taskId, sig: r.sig});
 
 let running: Promise<void> | null = null;
 let again = false;
@@ -97,13 +101,13 @@ export function syncReminders(): Promise<void> {
 async function runOnce() {
   if ((await permissionState()) !== 'granted') return; // nothing can be shown; try again when the permission is granted
   await ensureChannel();
-  const tasks = await tasksRepository.listEverything();
-  const wanted = planReminders(tasks, Date.now(), fmtDue);
+  const [tasks, events] = await Promise.all([tasksRepository.listEverything(), eventsRepository.listEverything()]);
+  const wanted = [...planReminders(tasks, Date.now(), fmtDue), ...planEventReminders(events, Date.now(), fmtDue)];
   const pendingRaw = await notifee.getTriggerNotifications();
   const pending = pendingRaw.map(p => ({id: p.notification.id ?? '', sig: p.notification.data?.sig as string | undefined}));
   const {schedule: toSchedule, cancel} = reconcile(pending, wanted, openTaskIdsOf(tasks));
   if (cancel.length) await notifee.cancelTriggerNotifications(cancel);
-  for (const r of toSchedule) await schedule(r);
+  for (const r of toSchedule) await (r.id.startsWith(EVENT_PREFIX) ? scheduleEvent(r) : scheduleTask(r));
 }
 
 /** Snooze: a one-off reminder N minutes from now; the task itself is not changed. */

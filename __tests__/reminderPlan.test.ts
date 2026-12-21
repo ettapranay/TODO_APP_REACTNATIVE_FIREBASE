@@ -1,13 +1,20 @@
-import {MAX_SCHEDULED, openTaskIdsOf, planReminders, reconcile, reminderBody, SNOOZE_PREFIX, TASK_PREFIX} from '../src/reminders/plan';
+import {EVENT_PREFIX, MAX_SCHEDULED, openTaskIdsOf, planEventReminders, planReminders, reconcile, reminderBody, SNOOZE_PREFIX, TASK_PREFIX} from '../src/reminders/plan';
 import type {Task} from '../src/models/task';
+import type {Event} from '../src/models/event';
 
 const NOW = Date.UTC(2026, 10, 16, 8, 0, 0);
 const task = (id: string, over: Partial<Task> = {}): Task =>
   ({
     id, title: `Task ${id}`, description: '', priority: 'medium', status: 'pending', isCompleted: false, startDate: null, dueDate: null,
-    reminderAt: new Date(NOW + 3_600_000), recurrence: null, folderId: null, categoryId: null, subtasks: [], completedAt: null,
-    version: 1, createdAt: new Date(NOW), updatedAt: new Date(NOW), isDeleted: false, deletedAt: null, ...over,
+    reminderAt: new Date(NOW + 3_600_000), recurrence: null, folderId: null, categoryId: null, projectId: null, subtasks: [], dependsOn: [],
+    boardColumn: 'todo', completedAt: null, version: 1, createdAt: new Date(NOW), updatedAt: new Date(NOW), isDeleted: false, deletedAt: null, ...over,
   }) as Task;
+const event = (id: string, over: Partial<Event> = {}): Event =>
+  ({
+    id, title: `Event ${id}`, description: '', startAt: new Date(NOW + 7_200_000), endAt: new Date(NOW + 10_800_000), allDay: false,
+    location: '', color: '#000', folderId: null, reminderAt: new Date(NOW + 3_600_000), recurrence: null,
+    version: 1, createdAt: new Date(NOW), updatedAt: new Date(NOW), isDeleted: false, deletedAt: null, ...over,
+  }) as Event;
 const fmt = (d: Date) => d.toISOString();
 
 describe('planReminders', () => {
@@ -48,6 +55,32 @@ describe('planReminders', () => {
 
   it('uses "Task" for an empty title', () => {
     expect(planReminders([task('a', {title: '  '})], NOW, fmt)[0].title).toBe('Task');
+  });
+});
+
+describe('planEventReminders', () => {
+  it('plans only non-deleted events with a future reminder, soonest first', () => {
+    const plan = planEventReminders([event('a'), event('past', {reminderAt: new Date(NOW - 1000)}), event('none', {reminderAt: null}), event('trashed', {isDeleted: true})], NOW, fmt);
+    expect(plan.map(p => p.id)).toEqual([EVENT_PREFIX + 'a']);
+  });
+
+  it('puts the start time and location in the body', () => {
+    const start = new Date(NOW + 7_200_000);
+    const plan = planEventReminders([event('a', {startAt: start, location: 'Room 2'})], NOW, fmt);
+    expect(plan[0].body).toBe(`Starts ${start.toISOString()} · Room 2`);
+  });
+
+  it('a recurring event only plans one reminder (the series, not each occurrence)', () => {
+    const plan = planEventReminders([event('a', {recurrence: {freq: 'daily', interval: 1}})], NOW, fmt);
+    expect(plan).toHaveLength(1);
+  });
+});
+
+describe('reconcile (mixed task + event reminders)', () => {
+  it('cancels an event reminder whose event was deleted or lost its reminder, alongside task cancellation', () => {
+    const wanted = planReminders([task('a')], NOW, fmt);
+    const pending = [{id: EVENT_PREFIX + 'gone', sig: 's'}, ...wanted.map(w => ({id: w.id, sig: w.sig}))];
+    expect(reconcile(pending, wanted, new Set(['a'])).cancel).toEqual([EVENT_PREFIX + 'gone']);
   });
 });
 

@@ -1,9 +1,11 @@
 import React, {useState} from 'react';
 import {Pressable, View} from 'react-native';
 import {MaterialDesignIcons} from '@react-native-vector-icons/material-design-icons';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import type {MainStackParamList} from '../../navigation/types';
 import type {SortField} from '../../models/common';
 import {NOTE_COLORS, noteBackground} from '../../theme/noteColors';
-import {Button, Divider, HelperText, List, SegmentedButtons, Snackbar, Switch, Text, useTheme} from 'react-native-paper';
+import {Button, Dialog, Divider, HelperText, List, Portal, SegmentedButtons, Snackbar, Switch, Text, useTheme} from 'react-native-paper';
 import {FilterChip} from '../../components/FilterChip';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -16,6 +18,8 @@ import {syncRuntime} from '../../sync/runtime';
 import {FormTextField} from '../../components/FormTextField';
 import {ScreenContainer} from '../../components/ScreenContainer';
 import {authService} from '../../services/auth/authService';
+import {appLockService} from '../../services/applock/appLockService';
+import {backupService} from '../../services/backup/backupService';
 import {useAuthStore} from '../../store/authStore';
 import {useNotesStore} from '../../store/notesStore';
 import {useSettingsStore, type ThemeMode} from '../../store/settingsStore';
@@ -23,9 +27,12 @@ import {friendlyError} from '../../utils/firebaseErrors';
 import {RETENTION_OPTIONS} from '../../utils/trash';
 import {profileSchema, type ProfileForm} from '../../utils/validation';
 
-export function ProfileScreen() {
+type Props = NativeStackScreenProps<MainStackParamList, 'Profile'>;
+
+export function ProfileScreen({navigation}: Props) {
   const theme = useTheme();
   const user = useAuthStore(s => s.user);
+  const uid = user?.uid;
   const displayName = useAuthStore(s => s.displayName);
   const setDisplayName = useAuthStore(s => s.setDisplayName);
   const {themeMode, setThemeMode} = useSettingsStore();
@@ -37,8 +44,47 @@ export function ProfileScreen() {
   const setMoveCompleted = useSettingsStore(s => s.setMoveCompletedChecklistItems);
   const retention = useSettingsStore(s => s.trashRetentionDays);
   const setRetention = useSettingsStore(s => s.setTrashRetentionDays);
+  const appLockEnabled = useSettingsStore(s => s.appLockEnabled);
+  const setAppLockEnabled = useSettingsStore(s => s.setAppLockEnabled);
+  const [confirmUnlock, setConfirmUnlock] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
+  const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
+
+  const toggleAppLock = (v: boolean) => {
+    if (v) {
+      navigation.navigate('SetPin', {mode: 'create'});
+      return;
+    }
+    setConfirmUnlock(true);
+  };
+  const confirmDisableLock = async () => {
+    setConfirmUnlock(false);
+    if (uid) await appLockService.clearPin(uid);
+    setAppLockEnabled(false);
+  };
+
+  const exportBackup = async () => {
+    setBackupBusy('export');
+    try {
+      await backupService.exportToFile();
+    } catch (e) {
+      setToast(`Export failed: ${friendlyError(e)}`);
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+  const importBackup = async () => {
+    setBackupBusy('import');
+    try {
+      const result = await backupService.importFromFile();
+      if (result) setToast(`Imported ${result.created} item(s)${result.failed ? `, ${result.failed} failed${result.firstError ? ` (${result.firstError})` : ''}` : ''}.`);
+    } catch (e) {
+      setToast(`Import failed: ${friendlyError(e)}`);
+    } finally {
+      setBackupBusy(null);
+    }
+  };
   const {control, handleSubmit, formState: {isSubmitting, isDirty}} = useForm<ProfileForm>({
     resolver: zodResolver(profileSchema),
     values: {displayName},
@@ -165,6 +211,32 @@ export function ProfileScreen() {
           ))}
         </View>
 
+        <Text variant="titleMedium" style={{marginTop: 24, marginBottom: 4}}>Security</Text>
+        <List.Item
+          title="App lock"
+          description="Require a PIN when the app is (re)opened"
+          right={() => <Switch value={appLockEnabled} onValueChange={toggleAppLock} testID="pref-app-lock" />}
+        />
+        {appLockEnabled && (
+          <Button mode="outlined" icon="lock-reset" style={{marginTop: 4, alignSelf: 'flex-start'}} onPress={() => navigation.navigate('SetPin', {mode: 'change'})} testID="change-pin">
+            Change PIN
+          </Button>
+        )}
+
+        <Text variant="titleMedium" style={{marginTop: 24, marginBottom: 4}}>Backup & restore</Text>
+        <Text variant="bodySmall" style={{color: theme.colors.onSurfaceVariant, marginBottom: 8}}>
+          Export everything (notes, tasks, checklists, habits, goals, projects, events - not trash) as one JSON file, or import a
+          previously exported file. Importing always adds new copies; it never overwrites what you already have.
+        </Text>
+        <View style={{flexDirection: 'row', gap: 8, flexWrap: 'wrap'}}>
+          <Button mode="outlined" icon="export" onPress={exportBackup} loading={backupBusy === 'export'} disabled={!!backupBusy} testID="export-backup">
+            Export backup
+          </Button>
+          <Button mode="outlined" icon="import" onPress={importBackup} loading={backupBusy === 'import'} disabled={!!backupBusy} testID="import-backup">
+            Import backup
+          </Button>
+        </View>
+
         <ReminderSettings />
 
         {__DEV__ && (
@@ -217,6 +289,18 @@ export function ProfileScreen() {
         </Button>
       </ScreenContainer>
       <Snackbar visible={!!toast} onDismiss={() => setToast('')} duration={2500}>{toast}</Snackbar>
+      <Portal>
+        <Dialog visible={confirmUnlock} onDismiss={() => setConfirmUnlock(false)}>
+          <Dialog.Title>Turn off app lock?</Dialog.Title>
+          <Dialog.Content>
+            <Text>Your PIN will be forgotten. Anyone who opens the app will reach your notes and tasks directly.</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConfirmUnlock(false)}>Cancel</Button>
+            <Button onPress={() => void confirmDisableLock()} testID="confirm-disable-lock">Turn off</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </View>
   );
 }

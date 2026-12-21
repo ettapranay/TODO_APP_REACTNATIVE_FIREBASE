@@ -1,23 +1,37 @@
 // Local-first repositories: same method names as the Firestore repositories (so screens and services do not change), but every read
 // and write goes to SQLite. Writes also queue a push; the sync engine sends them when the network allows.
-import {ConflictError, NotFoundError, type BaseEntity, type Page, type PageRequest, type SortDirection, type SortField} from '../../models/common';
+import {BlockedError, ConflictError, NotFoundError, type BaseEntity, type Page, type PageRequest, type SortDirection, type SortField} from '../../models/common';
 import type {Note, NoteInput} from '../../models/note';
 import type {Task, TaskInput, TaskStatus} from '../../models/task';
 import type {Category, CategoryInput, Checklist, ChecklistInput, Folder, FolderInput} from '../../models/organization';
+import type {Habit, HabitInput} from '../../models/habit';
+import type {Goal, GoalInput, GoalStatus} from '../../models/goal';
+import type {Project, ProjectInput} from '../../models/project';
+import type {Event, EventInput} from '../../models/event';
+import type {BoardColumn} from '../../models/task';
 import type {Entity, EntityKind} from '../../sync/kinds';
 import type {LocalStore} from '../../sync/localStore';
 import {newId} from '../../utils/id';
 import {planCompletion} from '../../utils/recurrence';
+import {toggleEntry as toggleHabitEntry, todayKey} from '../../utils/habits';
 import {DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, collectAll} from '../paging';
 import {
   categoryCreate,
   categoryUpdate,
   checklistCreate,
   checklistUpdate,
+  eventCreate,
+  eventUpdate,
   folderCreate,
   folderUpdate,
+  goalCreate,
+  goalUpdate,
+  habitCreate,
+  habitUpdate,
   noteCreate,
   noteUpdate,
+  projectCreate,
+  projectUpdate,
   restorePayload,
   softDeletePayload,
   taskCreate,
@@ -185,17 +199,28 @@ export class LocalTasksRepository extends LocalRepo<Task, TaskInput> {
   listInCategory(categoryId: string, page?: PageRequest) {
     return this.page('isDeleted = 0 AND categoryId = ?', [categoryId], 'updatedAt DESC', page);
   }
+  /** `projectId` is not an indexed column (a project is a lighter-weight grouping than a folder), so this filters in memory. */
+  async listInProject(projectId: string): Promise<Task[]> {
+    return (await this.listEverything()).filter(t => t.projectId === projectId);
+  }
 
   /**
-   * Completes a task. For a recurring task the completion and the creation of the next occurrence happen in ONE local transaction,
-   * and the next occurrence has a deterministic id: a repeated tap fails the version check (ConflictError), and even if it did not,
-   * an occurrence with that id already exists and is not created twice. Returns the next occurrence's id, if any.
+   * Completes a task. Refuses if any task it `dependsOn` is not completed yet (BlockedError) - unless `force` is passed, for a
+   * caller that already confirmed with the user. For a recurring task the completion and the creation of the next occurrence
+   * happen in ONE local transaction, and the next occurrence has a deterministic id: a repeated tap fails the version check
+   * (ConflictError), and even if it did not, an occurrence with that id already exists and is not created twice.
+   * Returns the next occurrence's id, if any.
    */
-  complete(task: Task, at: Date = new Date(this.now())): Promise<string | null> {
+  complete(task: Task, at: Date = new Date(this.now()), opts: {force?: boolean} = {}): Promise<string | null> {
     return this.store.tx(async s => {
       const cur = await s.get('task', task.id);
       if (!cur) throw new NotFoundError('Task');
       if (cur.version !== task.version) throw new ConflictError();
+      if (!opts.force && task.dependsOn.length) {
+        const deps = (await Promise.all(task.dependsOn.map(id => s.get('task', id)))) as unknown as (Task | null)[];
+        const blocking = deps.filter((d): d is Task => !!d && !d.isDeleted && !d.isCompleted).map(d => d.title || 'Untitled task');
+        if (blocking.length) throw new BlockedError(blocking);
+      }
       const plan = planCompletion(task, at);
       const env = this.env();
       await s.saveLocal('task', {...cur, ...taskUpdate({status: 'completed'}, task.version, env)} as Entity);
@@ -210,6 +235,9 @@ export class LocalTasksRepository extends LocalRepo<Task, TaskInput> {
   reopen(task: Task) {
     return this.update(task.id, {status: 'pending'}, task.version);
   }
+  moveToColumn(task: Task, column: BoardColumn) {
+    return this.update(task.id, {boardColumn: column}, task.version);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ checklists
@@ -222,6 +250,43 @@ export class LocalChecklistsRepository extends LocalRepo<Checklist, ChecklistInp
   }
   listInFolder(folderId: string, page?: PageRequest) {
     return this.page('isDeleted = 0 AND folderId = ?', [folderId], 'updatedAt DESC', page);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ habits
+export class LocalHabitsRepository extends LocalRepo<Habit, HabitInput> {
+  constructor(store: LocalStore, now?: () => number) {
+    super(store, 'habit', {create: habitCreate, update: habitUpdate}, 'Habit', now);
+  }
+  listActive(page?: PageRequest) {
+    return this.page('isDeleted = 0 AND isArchived = 0', [], 'updatedAt DESC', page);
+  }
+  listArchived(page?: PageRequest) {
+    return this.page('isDeleted = 0 AND isArchived = 1', [], 'updatedAt DESC', page);
+  }
+  /** Toggles one day's entry (default: today). Reads and writes atomically so two rapid taps cannot race. */
+  toggleEntry(habit: Habit, key: string = todayKey(new Date(this.now()))): Promise<void> {
+    return this.mutate(habit.id, habit.version, v => habitUpdate({entries: toggleHabitEntry(habit.entries, key)}, v, this.env()));
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ goals
+export class LocalGoalsRepository extends LocalRepo<Goal, GoalInput> {
+  constructor(store: LocalStore, now?: () => number) {
+    super(store, 'goal', {create: goalCreate, update: goalUpdate}, 'Goal', now);
+  }
+  listActive(page?: PageRequest) {
+    return this.page('isDeleted = 0', [], 'updatedAt DESC', page);
+  }
+  listByStatus(status: GoalStatus, page?: PageRequest) {
+    return this.page('isDeleted = 0 AND status = ?', [status], 'updatedAt DESC', page);
+  }
+  linkTask(goal: Goal, taskId: string): Promise<void> {
+    if (goal.linkedTaskIds.includes(taskId)) return Promise.resolve();
+    return this.update(goal.id, {linkedTaskIds: [...goal.linkedTaskIds, taskId]}, goal.version);
+  }
+  unlinkTask(goal: Goal, taskId: string): Promise<void> {
+    return this.update(goal.id, {linkedTaskIds: goal.linkedTaskIds.filter(id => id !== taskId)}, goal.version);
   }
 }
 
@@ -276,6 +341,53 @@ export class LocalCategoriesRepository extends LocalRepo<Category, CategoryInput
   deleteSafely(category: Category): Promise<number> {
     return detachAndTrash(this.store, 'category', category.id, category.version, this.now);
   }
+}
+
+// ------------------------------------------------------------------------------------------------ projects
+/**
+ * Detaches every task from a project and trashes it, atomically. Unlike `detachAndTrash` above, `projectId` is not an indexed
+ * SQLite column (see `listInProject`), so this filters tasks in memory instead of pushing the filter into SQL, and only tasks
+ * are touched - a project does not apply to notes or checklists.
+ */
+async function detachProjectAndTrash(store: LocalStore, id: string, expectedVersion: number, now: () => number): Promise<number> {
+  const env: Env = (() => {
+    const at = new Date(now());
+    return {serverTime: () => at, toTimestamp: d => d};
+  })();
+  return store.tx(async s => {
+    const project = await s.get('project', id);
+    if (!project) throw new NotFoundError('Project');
+    if (project.version !== expectedVersion) throw new ConflictError();
+    let moved = 0;
+    for (const e of await s.query('task', {where: 'isDeleted = 0'})) {
+      if (e.projectId !== id) continue;
+      await s.saveLocal('task', {...e, ...taskUpdate({projectId: null}, e.version, env)} as Entity);
+      moved += 1;
+    }
+    await s.saveLocal('project', {...project, ...softDeletePayload(project.version, env)} as Entity);
+    return moved;
+  });
+}
+
+export class LocalProjectsRepository extends LocalRepo<Project, ProjectInput> {
+  constructor(store: LocalStore, now?: () => number) {
+    super(store, 'project', {create: projectCreate, update: projectUpdate}, 'Project', now, false);
+  }
+  listAll(page?: PageRequest) {
+    return this.page('isDeleted = 0', [], 'title COLLATE NOCASE ASC', page ?? {pageSize: 100});
+  }
+  deleteSafely(project: Project): Promise<number> {
+    return detachProjectAndTrash(this.store, project.id, project.version, this.now);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ events
+export class LocalEventsRepository extends LocalRepo<Event, EventInput> {
+  constructor(store: LocalStore, now?: () => number) {
+    super(store, 'event', {create: eventCreate, update: eventUpdate}, 'Event', now);
+  }
+  // Small personal dataset: calendar views load every event once (via the inherited listEverything()) and expand
+  // recurring occurrences in memory, the same approach habits use for "is this due today".
 }
 
 export {collectAll};

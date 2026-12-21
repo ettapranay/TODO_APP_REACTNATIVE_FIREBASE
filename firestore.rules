@@ -22,6 +22,19 @@ service cloud.firestore {
     function tsOrNull(f) { return d()[f] == null || d()[f] is timestamp; }
     function inList(f, allowed) { return d()[f] is string && d()[f] in allowed; }
 
+    // Shared by tasks and events.
+    function recurrenceValid() {
+      return d().recurrence == null
+        || (d().recurrence is map
+            && d().recurrence.keys().hasOnly(['freq', 'interval', 'unit', 'byWeekday', 'until'])
+            && d().recurrence.keys().hasAll(['freq', 'interval'])
+            && d().recurrence.freq in ['daily', 'weekly', 'monthly', 'yearly', 'custom']
+            && d().recurrence.interval is int && d().recurrence.interval >= 1 && d().recurrence.interval <= 365
+            && (!('unit' in d().recurrence) || d().recurrence.unit in ['day', 'week', 'month', 'year'])
+            && (!('byWeekday' in d().recurrence) || (d().recurrence.byWeekday is list && d().recurrence.byWeekday.size() <= 7))
+            && (!('until' in d().recurrence) || d().recurrence.until == null || d().recurrence.until is timestamp));
+    }
+
     function baseKeys() { return ['createdAt', 'updatedAt', 'version', 'isDeleted', 'deletedAt', 'deviceId']; }
     function baseRequired() { return ['createdAt', 'updatedAt', 'version', 'isDeleted', 'deletedAt']; }
 
@@ -76,18 +89,7 @@ service cloud.firestore {
       match /tasks/{id} {
         function taskKeys() {
           return ['title', 'description', 'priority', 'status', 'isCompleted', 'startDate', 'dueDate', 'reminderAt',
-                  'recurrence', 'folderId', 'categoryId', 'subtasks', 'completedAt'];
-        }
-        function recurrenceValid() {
-          return d().recurrence == null
-            || (d().recurrence is map
-                && d().recurrence.keys().hasOnly(['freq', 'interval', 'unit', 'byWeekday', 'until'])
-                && d().recurrence.keys().hasAll(['freq', 'interval'])
-                && d().recurrence.freq in ['daily', 'weekly', 'monthly', 'yearly', 'custom']
-                && d().recurrence.interval is int && d().recurrence.interval >= 1 && d().recurrence.interval <= 365
-                && (!('unit' in d().recurrence) || d().recurrence.unit in ['day', 'week', 'month', 'year'])
-                && (!('byWeekday' in d().recurrence) || (d().recurrence.byWeekday is list && d().recurrence.byWeekday.size() <= 7))
-                && (!('until' in d().recurrence) || d().recurrence.until == null || d().recurrence.until is timestamp));
+                  'recurrence', 'folderId', 'categoryId', 'projectId', 'subtasks', 'dependsOn', 'boardColumn', 'completedAt'];
         }
         function taskValid() {
           return d().keys().hasOnly(taskKeys().concat(baseKeys()))
@@ -98,8 +100,10 @@ service cloud.firestore {
             && d().isCompleted is bool && d().isCompleted == (d().status == 'completed')
             && tsOrNull('startDate') && tsOrNull('dueDate') && tsOrNull('reminderAt') && tsOrNull('completedAt')
             && recurrenceValid()
-            && strOrNull('folderId', 64) && strOrNull('categoryId', 64)
+            && strOrNull('folderId', 64) && strOrNull('categoryId', 64) && strOrNull('projectId', 64)
             && d().subtasks is list && d().subtasks.size() <= 100
+            && d().dependsOn is list && d().dependsOn.size() <= 20
+            && inList('boardColumn', ['backlog', 'todo', 'in_progress', 'review'])
             && baseValid();
         }
         allow read: if isOwner(uid);
@@ -126,6 +130,69 @@ service cloud.firestore {
         allow delete: if isOwner(uid) && resource.data.isDeleted == true;
       }
 
+      // ------------------------------------------------------------- habits
+      match /habits/{id} {
+        function habitKeys() { return ['title', 'description', 'frequency', 'byWeekday', 'byMonthday', 'color', 'folderId', 'isArchived', 'entries']; }
+        function habitValid() {
+          return d().keys().hasOnly(habitKeys().concat(baseKeys()))
+            && d().keys().hasAll(habitKeys().concat(baseRequired()))
+            && strMax('title', 300) && strMax('description', 20000)
+            && inList('frequency', ['daily', 'weekly', 'monthly'])
+            && d().byWeekday is list && d().byWeekday.size() <= 7
+            && d().byMonthday is list && d().byMonthday.size() <= 31
+            && strMax('color', 20)
+            && strOrNull('folderId', 64)
+            && d().isArchived is bool
+            && d().entries is list && d().entries.size() <= 400
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && habitValid() && createMeta();
+        allow update: if isOwner(uid) && habitValid() && updateMeta();
+        allow delete: if isOwner(uid) && resource.data.isDeleted == true;
+      }
+
+      // -------------------------------------------------------------- goals
+      match /goals/{id} {
+        function goalKeys() { return ['title', 'description', 'targetDate', 'status', 'progressMode', 'manualProgressPercent', 'linkedTaskIds', 'folderId']; }
+        function goalValid() {
+          return d().keys().hasOnly(goalKeys().concat(baseKeys()))
+            && d().keys().hasAll(goalKeys().concat(baseRequired()))
+            && strMax('title', 300) && strMax('description', 20000)
+            && tsOrNull('targetDate')
+            && inList('status', ['active', 'completed', 'abandoned'])
+            && inList('progressMode', ['manual', 'fromTasks'])
+            && d().manualProgressPercent is int && d().manualProgressPercent >= 0 && d().manualProgressPercent <= 100
+            && d().linkedTaskIds is list && d().linkedTaskIds.size() <= 200
+            && strOrNull('folderId', 64)
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && goalValid() && createMeta();
+        allow update: if isOwner(uid) && goalValid() && updateMeta();
+        allow delete: if isOwner(uid) && resource.data.isDeleted == true;
+      }
+
+      // -------------------------------------------------------------- events
+      match /events/{id} {
+        function eventKeys() { return ['title', 'description', 'startAt', 'endAt', 'allDay', 'location', 'color', 'folderId', 'reminderAt', 'recurrence']; }
+        function eventValid() {
+          return d().keys().hasOnly(eventKeys().concat(baseKeys()))
+            && d().keys().hasAll(eventKeys().concat(baseRequired()))
+            && strMax('title', 300) && strMax('description', 20000)
+            && d().startAt is timestamp && d().endAt is timestamp && d().endAt >= d().startAt
+            && d().allDay is bool
+            && strMax('location', 100) && strMax('color', 20)
+            && strOrNull('folderId', 64) && tsOrNull('reminderAt')
+            && recurrenceValid()
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && eventValid() && createMeta();
+        allow update: if isOwner(uid) && eventValid() && updateMeta();
+        allow delete: if isOwner(uid) && resource.data.isDeleted == true;
+      }
+
       // ----------------------------------------------- folders and categories
       match /folders/{id} {
         function folderValid() {
@@ -149,6 +216,18 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) && categoryValid() && createMeta();
         allow update: if isOwner(uid) && categoryValid() && updateMeta();
+        allow delete: if isOwner(uid);
+      }
+      match /projects/{id} {
+        function projectValid() {
+          return d().keys().hasOnly(['name', 'color'].concat(baseKeys()))
+            && d().keys().hasAll(['name', 'color'].concat(baseRequired()))
+            && strMax('name', 100) && d().name.size() >= 1 && strMax('color', 20)
+            && baseValid();
+        }
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && projectValid() && createMeta();
+        allow update: if isOwner(uid) && projectValid() && updateMeta();
         allow delete: if isOwner(uid);
       }
 

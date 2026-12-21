@@ -6,7 +6,7 @@ import type {Note} from '../models/note';
 import {NOTE_COLORS, noteBackground} from '../theme/noteColors';
 import {normalizeTags} from '../repositories/payloads';
 
-export type NoteAction = 'folder' | 'pin' | 'archive' | 'unarchive' | 'duplicate' | 'share' | 'color' | 'tags' | 'delete' | 'restore' | 'deleteForever';
+export type NoteAction = 'folder' | 'pin' | 'archive' | 'unarchive' | 'duplicate' | 'share' | 'exportMarkdown' | 'exportPdf' | 'color' | 'tags' | 'delete' | 'restore' | 'deleteForever';
 
 /** Bottom-of-screen action list for a note (long-press on a card). */
 export function NoteActionsDialog({note, visible, onDismiss, onAction}: {note: Note | null; visible: boolean; onDismiss: () => void; onAction: (a: NoteAction) => void}) {
@@ -41,6 +41,8 @@ export function NoteActionsDialog({note, visible, onDismiss, onAction}: {note: N
               {item('tags', 'Edit tags', 'tag-outline')}
               {item('duplicate', 'Duplicate', 'content-copy')}
               {item('share', 'Share', 'share-variant-outline')}
+              {item('exportMarkdown', 'Export as Markdown', 'language-markdown-outline')}
+              {item('exportPdf', 'Export as PDF', 'file-pdf-box')}
               {item(note.isArchived ? 'unarchive' : 'archive', note.isArchived ? 'Unarchive' : 'Archive', note.isArchived ? 'archive-arrow-up-outline' : 'archive-arrow-down-outline')}
               {item('delete', 'Move to trash', 'delete-outline')}
             </>

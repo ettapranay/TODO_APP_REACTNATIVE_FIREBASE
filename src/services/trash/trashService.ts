@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {categoriesRepository, checklistsRepository, foldersRepository, notesRepository, tasksRepository} from '../../repositories';
+import {categoriesRepository, checklistsRepository, eventsRepository, foldersRepository, goalsRepository, habitsRepository, notesRepository, projectsRepository, tasksRepository} from '../../repositories';
 import {currentUid} from '../../repositories/firestore/base';
 import {collectAll} from '../../repositories/paging';
 import type {BaseEntity, Page, PageRequest} from '../../models/common';
@@ -20,11 +20,16 @@ const REPOS: Record<TrashKind, AnyRepo> = {
   checklist: checklistsRepository as unknown as AnyRepo,
   folder: foldersRepository as unknown as AnyRepo,
   category: categoriesRepository as unknown as AnyRepo,
+  habit: habitsRepository as unknown as AnyRepo,
+  goal: goalsRepository as unknown as AnyRepo,
+  project: projectsRepository as unknown as AnyRepo,
+  event: eventsRepository as unknown as AnyRepo,
 };
 const KINDS = Object.keys(REPOS) as TrashKind[];
 const PER_KIND_CAP = 300;
 
-const titleOf = (kind: TrashKind, e: {title?: string; name?: string}) => (kind === 'folder' || kind === 'category' ? e.name : e.title)?.trim() || (kind === 'note' ? 'Untitled' : 'Untitled ' + kind);
+const NAME_KINDS: TrashKind[] = ['folder', 'category', 'project'];
+const titleOf = (kind: TrashKind, e: {title?: string; name?: string}) => (NAME_KINDS.includes(kind) ? e.name : e.title)?.trim() || (kind === 'note' ? 'Untitled' : 'Untitled ' + kind);
 
 export const trashService = {
   /** Everything in the trash (up to 300 per type), newest deletion first. */

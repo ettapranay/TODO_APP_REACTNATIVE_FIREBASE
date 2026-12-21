@@ -27,13 +27,24 @@ describe('payload builders produce documents the rules accept (create, update, s
   const cases = {
     notes: {create: () => P.noteCreate({title: 'Hello', tags: ['A', 'a', 'b'], contentFormat: 'richtext', content: '{"v":1}'}, env), patch: () => P.noteUpdate({title: 'Edited', isPinned: true}, 1, env)},
     tasks: {
-      create: () => P.taskCreate({title: 'T', dueDate: new Date('2030-01-01'), recurrence: {freq: 'weekly', interval: 2, byWeekday: [1, 3]}, subtasks: [{id: 's1', title: 'a', done: false}]}, env),
+      create: () =>
+        P.taskCreate(
+          {title: 'T', dueDate: new Date('2030-01-01'), recurrence: {freq: 'weekly', interval: 2, byWeekday: [1, 3]}, subtasks: [{id: 's1', title: 'a', done: false}], dependsOn: ['t0'], boardColumn: 'in_progress'},
+          env,
+        ),
       patch: () => P.taskUpdate({status: 'completed'}, 1, env),
     },
     checklists: {create: () => P.checklistCreate({title: 'Shop', items: [{id: 'i1', text: 'Milk', done: false, order: 0}]}, env), patch: () => P.checklistUpdate({moveCompleted: true}, 1, env)},
     folders: {create: () => P.folderCreate({name: 'Work', color: '#112233'}, env), patch: () => P.folderUpdate({name: 'Work 2'}, 1, env)},
     categories: {create: () => P.categoryCreate({name: 'Urgent'}, env), patch: () => P.categoryUpdate({name: 'Urgent 2'}, 1, env)},
     reminders: {create: () => P.reminderCreate({targetType: 'task', targetId: 't1', remindAt: future()}, env), patch: () => P.reminderUpdate({isActive: false}, 1, env)},
+    habits: {create: () => P.habitCreate({title: 'Drink water', frequency: 'weekly', byWeekday: [1, 3]}, env), patch: () => P.habitUpdate({entries: [{date: '2026-11-14', done: true}]}, 1, env)},
+    goals: {create: () => P.goalCreate({title: 'Learn TypeScript', progressMode: 'fromTasks', linkedTaskIds: ['t1']}, env), patch: () => P.goalUpdate({manualProgressPercent: 40}, 1, env)},
+    projects: {create: () => P.projectCreate({name: 'Launch', color: '#112233'}, env), patch: () => P.projectUpdate({name: 'Launch 2'}, 1, env)},
+    events: {
+      create: () => P.eventCreate({title: 'Standup', startAt: new Date('2030-01-01T09:00:00Z'), endAt: new Date('2030-01-01T09:30:00Z'), location: 'Room 1', recurrence: {freq: 'weekly', interval: 1, byWeekday: [1]}}, env),
+      patch: () => P.eventUpdate({location: 'Room 2'}, 1, env),
+    },
   };
   for (const [col, c] of Object.entries(cases)) {
     test(col, async () => {
@@ -43,7 +54,7 @@ describe('payload builders produce documents the rules accept (create, update, s
       await assertSucceeds(updateDoc(ref(db, col), c.patch()));
       await assertSucceeds(updateDoc(ref(db, col), P.softDeletePayload(2, env)));
       await assertSucceeds(updateDoc(ref(db, col), P.restorePayload(3, env)));
-      if (['notes', 'tasks', 'checklists'].includes(col)) {
+      if (['notes', 'tasks', 'checklists', 'habits', 'goals', 'events'].includes(col)) {
         await assertFails(deleteDoc(ref(db, col))); // must be in trash first
         await assertSucceeds(updateDoc(ref(db, col), P.softDeletePayload(4, env)));
       }
@@ -61,6 +72,10 @@ describe('ownership and authentication', () => {
     await assertFails(deleteDoc(ref(bob(), 'notes')));
     await assertFails(setDoc(ref(bob(), 'tasks'), P.taskCreate({title: 'x'}, env)));
     await assertFails(setDoc(ref(bob(), 'folders'), P.folderCreate({name: 'x'}, env)));
+    await assertFails(setDoc(ref(bob(), 'habits'), P.habitCreate({title: 'x'}, env)));
+    await assertFails(setDoc(ref(bob(), 'goals'), P.goalCreate({title: 'x'}, env)));
+    await assertFails(setDoc(ref(bob(), 'projects'), P.projectCreate({name: 'x'}, env)));
+    await assertFails(setDoc(ref(bob(), 'events'), P.eventCreate({title: 'x', startAt: future(), endAt: future()}, env)));
   });
   test('signed-out users have no access', async () => {
     await assertFails(getDoc(ref(anon(), 'notes')));
@@ -110,12 +125,32 @@ describe('integrity rules', () => {
     await assertFails(setDoc(ref(alice(), 'tasks'), {...t, isCompleted: true})); // must match status
     await assertFails(setDoc(ref(alice(), 'tasks'), {...t, recurrence: {freq: 'hourly', interval: 1}}));
     await assertFails(setDoc(ref(alice(), 'tasks'), {...t, recurrence: {freq: 'daily', interval: 0}}));
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, boardColumn: 'done'}));
+    await assertFails(setDoc(ref(alice(), 'tasks'), {...t, dependsOn: new Array(21).fill('x')}));
     await assertFails(setDoc(ref(alice(), 'checklists'), {...P.checklistCreate({}, env), items: new Array(501).fill({})}));
+    const h = P.habitCreate({title: 'h'}, env);
+    await assertFails(setDoc(ref(alice(), 'habits'), {...h, frequency: 'hourly'}));
+    await assertFails(setDoc(ref(alice(), 'habits'), {...h, entries: new Array(401).fill({date: '2026-01-01', done: true})}));
+    const g = P.goalCreate({title: 'g'}, env);
+    await assertFails(setDoc(ref(alice(), 'goals'), {...g, status: 'bogus'}));
+    await assertFails(setDoc(ref(alice(), 'goals'), {...g, progressMode: 'auto'}));
+    await assertFails(setDoc(ref(alice(), 'goals'), {...g, manualProgressPercent: 150}));
+    await assertFails(setDoc(ref(alice(), 'goals'), {...g, linkedTaskIds: new Array(201).fill('t')}));
+    await assertFails(setDoc(ref(alice(), 'projects'), {...P.projectCreate({name: 'p'}, env), name: 5}));
+    await assertFails(setDoc(ref(alice(), 'projects'), {...P.projectCreate({name: 'p'}, env), name: 'x'.repeat(101)}));
+    const ev = P.eventCreate({title: 'e', startAt: future(), endAt: new Date(future().getTime() + 3600_000)}, env);
+    await assertFails(setDoc(ref(alice(), 'events'), {...ev, endAt: Timestamp.fromDate(new Date(future().getTime() - 3600_000))})); // endAt before startAt
+    await assertFails(setDoc(ref(alice(), 'events'), {...ev, allDay: 'yes'}));
+    await assertFails(setDoc(ref(alice(), 'events'), {...ev, location: 'x'.repeat(101)}));
+    await assertFails(setDoc(ref(alice(), 'events'), {...ev, recurrence: {freq: 'hourly', interval: 1}}));
   });
   test('missing required fields rejected', async () => {
     const {tags, ...withoutTags} = baseNote();
     await assertFails(setDoc(ref(alice(), 'notes'), withoutTags));
     await assertFails(setDoc(ref(alice(), 'folders'), {...P.folderCreate({name: 'ok'}, env), name: ''}));
+    await assertFails(setDoc(ref(alice(), 'projects'), {...P.projectCreate({name: 'ok'}, env), name: ''}));
+    const {startAt, ...withoutStartAt} = P.eventCreate({title: 'e', startAt: future(), endAt: future()}, env);
+    await assertFails(setDoc(ref(alice(), 'events'), withoutStartAt));
   });
   test('builders reject invalid input before it reaches the network', () => {
     expect(() => P.noteCreate({title: 'x'.repeat(301)}, env)).toThrow();
@@ -123,6 +158,7 @@ describe('integrity rules', () => {
     expect(() => P.taskCreate({priority: 'nope'}, env)).toThrow();
     expect(() => P.folderCreate({name: '   '}, env)).toThrow();
     expect(() => P.noteUpdate({title: 'x'}, 0, env)).toThrow();
+    expect(() => P.eventCreate({title: 'x'.repeat(301), startAt: future(), endAt: future()}, env)).toThrow();
   });
 });
 
@@ -214,6 +250,41 @@ describe('detaching items from a folder (multi-document batch used by safe folde
   });
 
   test('another user cannot detach items', async () => {
+    await seed(alice());
+    await assertFails(detachBatch(bob()).commit());
+  });
+});
+
+describe('detaching tasks from a project (multi-document batch used by safe project delete)', () => {
+  const {writeBatch} = require('firebase/firestore');
+  const seed = async db => {
+    await setDoc(ref(db, 'tasks', 't1'), P.taskCreate({title: 'b', projectId: 'p1'}, env));
+  };
+  const detachBatch = (db, version = 1) => {
+    const b = writeBatch(db);
+    b.update(ref(db, 'tasks', 't1'), P.taskUpdate({projectId: null}, version, env));
+    return b;
+  };
+
+  test('detaches a task from the project; content is untouched', async () => {
+    const db = alice();
+    await seed(db);
+    await assertSucceeds(detachBatch(db).commit());
+    const t = (await getDoc(ref(db, 'tasks', 't1'))).data();
+    expect(t.projectId).toBeNull();
+    expect(t.title).toBe('b');
+    expect(t.version).toBe(2);
+  });
+
+  test('if the task changed meanwhile the batch is refused and nothing is detached', async () => {
+    const db = alice();
+    await seed(db);
+    await assertSucceeds(updateDoc(ref(db, 'tasks', 't1'), P.taskUpdate({title: 'edited elsewhere'}, 1, env))); // task now v2
+    await assertFails(detachBatch(db, 1).commit());
+    expect((await getDoc(ref(db, 'tasks', 't1'))).data().projectId).toBe('p1');
+  });
+
+  test('another user cannot detach tasks', async () => {
     await seed(alice());
     await assertFails(detachBatch(bob()).commit());
   });

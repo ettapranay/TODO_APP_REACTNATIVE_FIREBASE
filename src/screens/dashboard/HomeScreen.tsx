@@ -42,6 +42,9 @@ export function HomeScreen({navigation}: Props) {
     {id: 'tile-checklists', icon: 'checkbox-multiple-marked-outline', title: 'Checklists', bg: c.secondaryContainer, fg: c.onSecondaryContainer, onPress: () => navigation.navigate('Checklists')},
     {id: 'tile-tasks', icon: 'check-circle-outline', title: 'Tasks', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Tasks')},
     {id: 'tile-calendar', icon: 'calendar-month-outline', title: 'Calendar', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Calendar')},
+    {id: 'tile-habits', icon: 'calendar-check-outline', title: 'Habits', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Habits')},
+    {id: 'tile-goals', icon: 'target', title: 'Goals', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Goals')},
+    {id: 'tile-projects', icon: 'view-column-outline', title: 'Projects', bg: c.tertiaryContainer, fg: c.onTertiaryContainer, onPress: () => navigation.navigate('Projects')},
     {id: 'tile-today', icon: 'calendar-today', title: 'Today', bg: c.surfaceVariant, fg: c.onSurfaceVariant, onPress: () => navigation.navigate('Tasks', {view: 'today'})},
     {id: 'tile-overdue', icon: 'alert-circle-outline', title: 'Overdue', bg: c.surfaceVariant, fg: c.onSurfaceVariant, onPress: () => navigation.navigate('Tasks', {view: 'overdue'})},
     {id: 'tile-folders', icon: 'folder-outline', title: 'Folders', bg: c.secondaryContainer, fg: c.onSecondaryContainer, onPress: () => navigation.navigate('Organize', {tab: 'folders'})},
@@ -98,6 +101,9 @@ export function HomeScreen({navigation}: Props) {
           {icon: 'note-plus-outline', label: 'Note', onPress: () => navigation.navigate('NoteEditor'), testID: 'fab-new-note'},
           {icon: 'check-circle-outline', label: 'Task', onPress: () => navigation.navigate('TaskEditor'), testID: 'fab-new-task'},
           {icon: 'checkbox-multiple-marked-outline', label: 'Checklist', onPress: () => navigation.navigate('ChecklistEditor'), testID: 'fab-new-checklist'},
+          {icon: 'calendar-check-outline', label: 'Habit', onPress: () => navigation.navigate('HabitEditor'), testID: 'fab-new-habit'},
+          {icon: 'target', label: 'Goal', onPress: () => navigation.navigate('GoalEditor'), testID: 'fab-new-goal'},
+          {icon: 'calendar-plus', label: 'Event', onPress: () => navigation.navigate('EventEditor'), testID: 'fab-new-event'},
         ]}
       />
     </View>

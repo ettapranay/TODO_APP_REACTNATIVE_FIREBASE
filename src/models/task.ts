@@ -1,16 +1,11 @@
-import type {BaseEntity} from './common';
+import type {BaseEntity, Recurrence} from './common';
+
+export type {Recurrence, RecurrenceFreq} from './common';
 
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
-export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-
-export interface Recurrence {
-  freq: RecurrenceFreq;
-  interval: number; // every N units (1..365)
-  unit?: 'day' | 'week' | 'month' | 'year'; // required for 'custom'
-  byWeekday?: number[]; // 0=Sun..6=Sat, for weekly/custom-week
-  until?: Date | null;
-}
+/** Kanban column for an OPEN task. A completed task's column is derived (always the virtual "Completed" column), not stored. */
+export type BoardColumn = 'backlog' | 'todo' | 'in_progress' | 'review';
 
 export interface Subtask {
   id: string;
@@ -30,7 +25,11 @@ export interface Task extends BaseEntity {
   recurrence: Recurrence | null;
   folderId: string | null;
   categoryId: string | null;
+  projectId: string | null;
   subtasks: Subtask[];
+  /** Ids of other tasks that must be completed before this one can be. Max 20. */
+  dependsOn: string[];
+  boardColumn: BoardColumn;
   completedAt: Date | null;
 }
 
@@ -47,6 +46,9 @@ export type TaskInput = Partial<
     | 'recurrence'
     | 'folderId'
     | 'categoryId'
+    | 'projectId'
     | 'subtasks'
+    | 'dependsOn'
+    | 'boardColumn'
   >
 >;

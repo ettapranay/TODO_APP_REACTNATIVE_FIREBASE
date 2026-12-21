@@ -6,9 +6,11 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
-import {ConflictError} from '../../models/common';
+import {BlockedError, ConflictError} from '../../models/common';
 import type {Task} from '../../models/task';
 import {tasksService} from '../../services/tasks/tasksService';
+import {nameOf} from '../../services/organization/organizationService';
+import {useOrganization} from '../../hooks/useOrganization';
 import {priorityColor, priorityLabel, statusLabel} from '../../theme/priority';
 import {describeRecurrence} from '../../utils/recurrence';
 import {formatDue, isOverdue} from '../../utils/taskViews';
@@ -25,7 +27,8 @@ export function TaskDetailScreen({route, navigation}: Props) {
   const [error, setError] = useState('');
   const [menu, setMenu] = useState(false);
   const [confirmTrash, setConfirmTrash] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{text: string; action?: {label: string; onPress: () => Promise<void>}} | null>(null);
+  const org = useOrganization();
 
   const load = useCallback(async () => {
     setError('');
@@ -46,7 +49,7 @@ export function TaskDetailScreen({route, navigation}: Props) {
     try {
       await fn();
     } catch (e) {
-      setToast(e instanceof ConflictError ? 'This task changed elsewhere. Reloaded the latest version.' : friendlyError(e));
+      setToast({text: e instanceof ConflictError ? 'This task changed elsewhere. Reloaded the latest version.' : friendlyError(e)});
     }
     await load();
   };
@@ -75,14 +78,19 @@ export function TaskDetailScreen({route, navigation}: Props) {
     </View>
   );
 
-  const complete = () =>
-    run(async () => {
-      const nextId = await tasksService.complete(task);
+  const complete = async (force = false) => {
+    try {
+      const nextId = await tasksService.complete(task, {force});
       if (nextId) {
         const next = await tasksService.get(nextId);
-        setToast(next?.dueDate ? `Done. Next: ${formatDue(next.dueDate, new Date())}` : 'Done. Next occurrence created.');
-      } else setToast('Task completed');
-    });
+        setToast({text: next?.dueDate ? `Done. Next: ${formatDue(next.dueDate, new Date())}` : 'Done. Next occurrence created.'});
+      } else setToast({text: 'Task completed'});
+    } catch (e) {
+      if (e instanceof BlockedError) setToast({text: e.message, action: {label: 'Complete anyway', onPress: () => complete(true)}});
+      else setToast({text: e instanceof ConflictError ? 'This task changed elsewhere. Reloaded the latest version.' : friendlyError(e)});
+    }
+    await load();
+  };
   const reopen = () => run(async () => void (await tasksService.reopen(task)));
 
   const toggleSubtask = (id: string) =>
@@ -98,7 +106,7 @@ export function TaskDetailScreen({route, navigation}: Props) {
         <Appbar.Content title="" />
         <Appbar.Action icon="pencil-outline" onPress={() => navigation.navigate('TaskEditor', {taskId: task.id})} testID="detail-edit" accessibilityLabel="Edit" />
         <Menu visible={menu} onDismiss={() => setMenu(false)} anchor={<Appbar.Action icon="dots-vertical" onPress={() => setMenu(true)} testID="detail-more" accessibilityLabel="More actions" />}>
-          <Menu.Item leadingIcon="content-copy" title="Duplicate" onPress={() => { setMenu(false); run(async () => { await tasksService.duplicate(task); setToast('Task duplicated'); }); }} />
+          <Menu.Item leadingIcon="content-copy" title="Duplicate" onPress={() => { setMenu(false); run(async () => { await tasksService.duplicate(task); setToast({text: 'Task duplicated'}); }); }} />
           <Menu.Item leadingIcon="delete-outline" title="Move to trash" testID="detail-trash" onPress={() => { setMenu(false); setConfirmTrash(true); }} />
         </Menu>
       </Appbar.Header>
@@ -114,7 +122,7 @@ export function TaskDetailScreen({route, navigation}: Props) {
         {task.isCompleted ? (
           <Button mode="outlined" icon="undo" onPress={reopen} style={styles.action} testID="detail-reopen">Reopen task</Button>
         ) : (
-          <Button mode="contained" icon="check" onPress={complete} style={styles.action} testID="detail-complete">Mark as done</Button>
+          <Button mode="contained" icon="check" onPress={() => complete()} style={styles.action} testID="detail-complete">Mark as done</Button>
         )}
 
         {!!task.description && (
@@ -129,6 +137,8 @@ export function TaskDetailScreen({route, navigation}: Props) {
         {task.reminderAt && row('bell-outline', 'Reminder', fmtDateTime(task.reminderAt), undefined, 'detail-reminder')}
         {task.recurrence && row('repeat', 'Repeats', describeRecurrence(task.recurrence), undefined, 'detail-repeat')}
         {task.completedAt && row('check-circle-outline', 'Completed', fmtDateTime(task.completedAt))}
+        {task.projectId && row('view-column-outline', 'Project', nameOf(org.projects, task.projectId) ?? 'Unknown project', undefined, 'detail-project')}
+        {task.dependsOn.length > 0 && row('link-variant', 'Blocked by', `${task.dependsOn.length} task(s)`, undefined, 'detail-depends')}
 
         {task.subtasks.length > 0 && (
           <>
@@ -154,12 +164,18 @@ export function TaskDetailScreen({route, navigation}: Props) {
             <Button onPress={() => setConfirmTrash(false)}>Cancel</Button>
             <Button testID="detail-confirm-trash" onPress={async () => {
               setConfirmTrash(false);
-              try { await tasksService.moveToTrash(task); navigation.goBack(); } catch (e) { setToast(friendlyError(e)); }
+              try { await tasksService.moveToTrash(task); navigation.goBack(); } catch (e) { setToast({text: friendlyError(e)}); }
             }}>Move</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
-      <Snackbar visible={!!toast} onDismiss={() => setToast('')} duration={5000}>{toast}</Snackbar>
+      <Snackbar
+        visible={!!toast}
+        onDismiss={() => setToast(null)}
+        duration={6000}
+        action={toast?.action ? {label: toast.action.label, onPress: () => void toast.action!.onPress()} : undefined}>
+        {toast?.text ?? ''}
+      </Snackbar>
     </View>
   );
 }

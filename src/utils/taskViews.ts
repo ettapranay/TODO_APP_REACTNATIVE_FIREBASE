@@ -1,13 +1,14 @@
 // Pure helpers for the task views (Today / Upcoming / Overdue / ...). Local-time day boundaries, no RN/Firebase imports.
 import type {TaskPriority} from '../models/task';
 
-export type TaskView = 'all' | 'today' | 'upcoming' | 'overdue' | 'important' | 'completed';
+export type TaskView = 'all' | 'today' | 'upcoming' | 'overdue' | 'important' | 'completed' | 'blocked';
 export const TASK_VIEWS: {key: TaskView; label: string}[] = [
   {key: 'all', label: 'All'},
   {key: 'today', label: 'Today'},
   {key: 'upcoming', label: 'Upcoming'},
   {key: 'overdue', label: 'Overdue'},
   {key: 'important', label: 'Important'},
+  {key: 'blocked', label: 'Blocked'},
   {key: 'completed', label: 'Completed'},
 ];
 

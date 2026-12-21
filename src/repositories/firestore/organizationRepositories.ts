@@ -16,14 +16,26 @@ import {
   type Reminder,
   type ReminderInput,
 } from '../../models/organization';
+import type {Habit, HabitInput} from '../../models/habit';
+import type {Goal, GoalInput} from '../../models/goal';
+import type {Project, ProjectInput} from '../../models/project';
+import type {Event, EventInput} from '../../models/event';
 import {
   categoryCreate,
   categoryUpdate,
   checklistCreate,
   checklistUpdate,
+  eventCreate,
+  eventUpdate,
   folderCreate,
   folderUpdate,
+  goalCreate,
+  goalUpdate,
+  habitCreate,
+  habitUpdate,
   preferencesPayload,
+  projectCreate,
+  projectUpdate,
   reminderCreate,
   reminderUpdate,
 } from '../payloads';
@@ -38,8 +50,27 @@ const BATCH_LIMIT = 400; // Firestore allows 500 operations per batch
  * so a retry can never lose or orphan data. Items that are already in the trash keep their (now dangling) reference; the UI
  * treats a missing folder as "no folder".
  */
-async function detachAll(field: 'folderId' | 'categoryId', id: string): Promise<number> {
-  const patch = {[field]: null} as {folderId?: null; categoryId?: null};
+async function detachAll(field: 'folderId' | 'categoryId' | 'projectId', id: string): Promise<number> {
+  const patch = {[field]: null} as {folderId?: null; categoryId?: null; projectId?: null};
+  if (field === 'projectId') {
+    const tasks = await FirestoreRepo.collectAll(cursor => tasksRepository.listInProject(id, {pageSize: 100, cursor}));
+    const ops: ((b: WriteBatch) => void)[] = tasks.map(t => (b: WriteBatch) => tasksRepository.queueUpdate(b, t.id, patch, t.version));
+    for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(firestoreDb());
+      ops.slice(i, i + BATCH_LIMIT).forEach(op => op(batch));
+      try {
+        await batch.commit();
+      } catch (e) {
+        const code = (e as {code?: string}).code;
+        if (code === 'firestore/permission-denied' || code === 'firestore/not-found') {
+          throw new ConflictError('Some items changed while the project was being removed. Nothing was deleted - please try again.');
+        }
+        throw e;
+      }
+    }
+    markDataChanged();
+    return ops.length;
+  }
   const [notes, tasks, lists] = await Promise.all([
     FirestoreRepo.collectAll(cursor => (field === 'folderId' ? notesRepository.listInFolder(id, {pageSize: 100, cursor}) : notesRepository.listInCategory(id, {pageSize: 100, cursor}))),
     FirestoreRepo.collectAll(cursor => (field === 'folderId' ? tasksRepository.listInFolder(id, {pageSize: 100, cursor}) : tasksRepository.listInCategory(id, {pageSize: 100, cursor}))),
@@ -121,10 +152,59 @@ export class RemindersRepository extends FirestoreRepo<Reminder, ReminderInput> 
   }
 }
 
+export class HabitsRepository extends FirestoreRepo<Habit, HabitInput> {
+  constructor() {
+    super('habits', {create: habitCreate, update: habitUpdate}, 'Habit');
+  }
+  listActive(page?: PageRequest) {
+    return this.page([where('isDeleted', '==', false), where('isArchived', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
+  listArchived(page?: PageRequest) {
+    return this.page([where('isDeleted', '==', false), where('isArchived', '==', true), orderBy('updatedAt', 'desc')], page);
+  }
+}
+
+export class GoalsRepository extends FirestoreRepo<Goal, GoalInput> {
+  constructor() {
+    super('goals', {create: goalCreate, update: goalUpdate}, 'Goal');
+  }
+  listActive(page?: PageRequest) {
+    return this.page([where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page);
+  }
+}
+
+export class ProjectsRepository extends FirestoreRepo<Project, ProjectInput> {
+  constructor() {
+    super('projects', {create: projectCreate, update: projectUpdate}, 'Project');
+  }
+  listAll(page?: PageRequest) {
+    return this.page([where('isDeleted', '==', false), orderBy('name', 'asc')], page ?? {pageSize: 100});
+  }
+  /** Detaches every task from the project, then trashes the project. Returns how many tasks were moved to "no project". */
+  async deleteSafely(project: Project): Promise<number> {
+    const moved = await detachAll('projectId', project.id);
+    await this.softDelete(project.id, project.version);
+    return moved;
+  }
+}
+
+export class EventsRepository extends FirestoreRepo<Event, EventInput> {
+  constructor() {
+    super('events', {create: eventCreate, update: eventUpdate}, 'Event');
+  }
+  listAll(page?: PageRequest) {
+    return this.page([where('isDeleted', '==', false), orderBy('updatedAt', 'desc')], page ?? {pageSize: 500});
+  }
+}
+
 export const foldersRepository = new FoldersRepository();
 export const categoriesRepository = new CategoriesRepository();
 export const checklistsRepository = new ChecklistsRepository();
 export const remindersRepository = new RemindersRepository();
+export const habitsRepository = new HabitsRepository();
+export const goalsRepository = new GoalsRepository();
+export const projectsRepository = new ProjectsRepository();
+export const eventsRepository = new EventsRepository();
 
 /** users/{uid}/settings/preferences */
 export const preferencesRepository = {

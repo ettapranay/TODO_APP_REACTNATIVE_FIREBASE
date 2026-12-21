@@ -16,7 +16,17 @@ import {friendlyError} from '../../utils/firebaseErrors';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'Trash'>;
 type Filter = 'all' | TrashKind;
-const ICON: Record<TrashKind, string> = {note: 'note-text-outline', task: 'check-circle-outline', checklist: 'checkbox-multiple-marked-outline', folder: 'folder-outline', category: 'shape-outline'};
+const ICON: Record<TrashKind, string> = {
+  note: 'note-text-outline',
+  task: 'check-circle-outline',
+  checklist: 'checkbox-multiple-marked-outline',
+  folder: 'folder-outline',
+  category: 'shape-outline',
+  habit: 'calendar-check-outline',
+  goal: 'target',
+  project: 'view-column-outline',
+  event: 'calendar-outline',
+};
 const FILTERS: {key: Filter; label: string}[] = [
   {key: 'all', label: 'All'},
   {key: 'note', label: 'Notes'},
@@ -24,6 +34,10 @@ const FILTERS: {key: Filter; label: string}[] = [
   {key: 'checklist', label: 'Checklists'},
   {key: 'folder', label: 'Folders'},
   {key: 'category', label: 'Categories'},
+  {key: 'habit', label: 'Habits'},
+  {key: 'goal', label: 'Goals'},
+  {key: 'project', label: 'Projects'},
+  {key: 'event', label: 'Events'},
 ];
 const fmtDate = (d: Date) => d.toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
 

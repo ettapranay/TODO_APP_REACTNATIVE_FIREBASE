@@ -10,22 +10,25 @@ import {ConflictError} from '../../models/common';
 import type {Note} from '../../models/note';
 import type {Task} from '../../models/task';
 import type {Category, Checklist, Folder} from '../../models/organization';
+import type {Project} from '../../models/project';
 import {NoteCard} from '../../components/NoteCard';
 import {TaskCard} from '../../components/TaskCard';
 import {ChecklistCard} from '../../components/ChecklistCard';
 import {OrgFormDialog} from '../../components/OrgDialogs';
 import {categoriesService, foldersService} from '../../services/organization/organizationService';
+import {projectsService} from '../../services/projects/projectsService';
 import {tasksService} from '../../services/tasks/tasksService';
 import {friendlyError} from '../../utils/firebaseErrors';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'CollectionDetail'>;
 
-/** Everything that belongs to one folder (notes, tasks, checklists) or one category (notes, tasks). */
+/** Everything that belongs to one folder (notes, tasks, checklists), one category (notes, tasks) or one project (tasks only). */
 export function CollectionDetailScreen({route, navigation}: Props) {
   const {kind, id} = route.params;
   const theme = useTheme();
   const isFolder = kind === 'folder';
-  const [item, setItem] = useState<Folder | Category | null>(null);
+  const isProject = kind === 'project';
+  const [item, setItem] = useState<Folder | Category | Project | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [lists, setLists] = useState<Checklist[]>([]);
@@ -41,7 +44,7 @@ export function CollectionDetailScreen({route, navigation}: Props) {
     setRefreshing(true);
     setError('');
     try {
-      const svc = isFolder ? foldersService : categoriesService;
+      const svc = isProject ? projectsService : isFolder ? foldersService : categoriesService;
       const found = await svc.get(id);
       if (!found || found.isDeleted) {
         setItem(null);
@@ -49,9 +52,15 @@ export function CollectionDetailScreen({route, navigation}: Props) {
         return;
       }
       setItem(found);
+      if (isProject) {
+        setNotes([]);
+        setTasks(await projectsService.tasks(id));
+        setLists([]);
+        return;
+      }
       const [n, t, c] = await Promise.all([
-        svc.notes(id),
-        svc.tasks(id),
+        (svc as typeof foldersService).notes(id),
+        (svc as typeof foldersService).tasks(id),
         isFolder ? foldersService.checklists(id) : Promise.resolve({items: [] as Checklist[]}),
       ]);
       setNotes(n.items);
@@ -63,7 +72,7 @@ export function CollectionDetailScreen({route, navigation}: Props) {
       setLoaded(true);
       setRefreshing(false);
     }
-  }, [id, isFolder, kind]);
+  }, [id, isFolder, isProject, kind]);
   useFocusEffect(useCallback(() => void load(), [load]));
   useOnRemoteChange(() => void load());
 
@@ -79,7 +88,8 @@ export function CollectionDetailScreen({route, navigation}: Props) {
 
   const doRename = async (name: string, color: string) => {
     if (!item) return;
-    if (isFolder) await foldersService.update(item, {name, color});
+    if (isProject) await projectsService.update(item, {name, color});
+    else if (isFolder) await foldersService.update(item, {name, color});
     else await categoriesService.update(item, {name, color});
     await load();
   };
@@ -87,7 +97,8 @@ export function CollectionDetailScreen({route, navigation}: Props) {
     if (!item) return;
     setBusy(true);
     try {
-      if (isFolder) await foldersService.remove(item as Folder);
+      if (isProject) await projectsService.remove(item as Project);
+      else if (isFolder) await foldersService.remove(item as Folder);
       else await categoriesService.remove(item as Category);
       navigation.goBack();
     } catch (e) {
@@ -102,7 +113,7 @@ export function CollectionDetailScreen({route, navigation}: Props) {
     <View style={[styles.flex, {backgroundColor: theme.colors.background}]}>
       <Appbar.Header>
         <Appbar.BackAction onPress={() => navigation.goBack()} />
-        <Appbar.Content title={item?.name ?? (isFolder ? 'Folder' : 'Category')} testID="collection-title" />
+        <Appbar.Content title={item?.name ?? (isProject ? 'Project' : isFolder ? 'Folder' : 'Category')} testID="collection-title" />
         {isFolder && item && <Appbar.Action icon="magnify" onPress={() => navigation.navigate('Search', {folderId: item.id})} testID="search-in-folder" accessibilityLabel="Search in this folder" />}
         {item && <Appbar.Action icon="pencil-outline" onPress={() => setRename(true)} testID="collection-rename" accessibilityLabel="Rename" />}
         {item && <Appbar.Action icon="delete-outline" onPress={() => setConfirm(true)} testID="collection-delete" accessibilityLabel="Delete" />}
@@ -122,7 +133,7 @@ export function CollectionDetailScreen({route, navigation}: Props) {
               <MaterialDesignIcons name="folder-open-outline" size={64} color={theme.colors.outline} />
               <Text variant="titleMedium" style={styles.msg} testID="empty-title">Nothing here yet</Text>
               <Text style={{color: theme.colors.onSurfaceVariant, textAlign: 'center'}}>
-                Use "Move to {kind}" in a note, task or checklist to add it here.
+                {isProject ? 'Set this project on a task to add it here.' : `Use "Move to ${kind}" in a note, task or checklist to add it here.`}
               </Text>
             </View>
           )}

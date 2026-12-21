@@ -24,7 +24,14 @@
     {"collectionGroup": "checklists", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
     {"collectionGroup": "folders", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "name", "order": "ASCENDING"}]},
     {"collectionGroup": "categories", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "name", "order": "ASCENDING"}]},
-    {"collectionGroup": "reminders", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isActive", "order": "ASCENDING"}, {"fieldPath": "remindAt", "order": "ASCENDING"}]}
+    {"collectionGroup": "reminders", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isActive", "order": "ASCENDING"}, {"fieldPath": "remindAt", "order": "ASCENDING"}]},
+
+    {"collectionGroup": "habits", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "isArchived", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "goals", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "goals", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "projects", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "name", "order": "ASCENDING"}]},
+    {"collectionGroup": "tasks", "queryScope": "COLLECTION", "fields": [{"fieldPath": "projectId", "order": "ASCENDING"}, {"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]},
+    {"collectionGroup": "events", "queryScope": "COLLECTION", "fields": [{"fieldPath": "isDeleted", "order": "ASCENDING"}, {"fieldPath": "updatedAt", "order": "DESCENDING"}]}
   ],
   "fieldOverrides": []
 }

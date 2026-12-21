@@ -1,5 +1,5 @@
 // Pure trash / retention logic (no React Native / Firebase imports).
-export type TrashKind = 'note' | 'task' | 'checklist' | 'folder' | 'category';
+export type TrashKind = 'note' | 'task' | 'checklist' | 'folder' | 'category' | 'habit' | 'goal' | 'project' | 'event';
 
 export const RETENTION_OPTIONS = [7, 14, 30, 60, 90] as const;
 export const DEFAULT_RETENTION_DAYS = 30;
@@ -39,10 +39,20 @@ export interface TrashEntry {
 export const sortTrash = (entries: TrashEntry[]): TrashEntry[] =>
   [...entries].sort((a, b) => (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0) || a.title.localeCompare(b.title));
 
-export const KIND_LABEL: Record<TrashKind, string> = {note: 'Note', task: 'Task', checklist: 'Checklist', folder: 'Folder', category: 'Category'};
+export const KIND_LABEL: Record<TrashKind, string> = {
+  note: 'Note',
+  task: 'Task',
+  checklist: 'Checklist',
+  folder: 'Folder',
+  category: 'Category',
+  habit: 'Habit',
+  goal: 'Goal',
+  project: 'Project',
+  event: 'Event',
+};
 
 export function countByKind(entries: TrashEntry[]): Record<TrashKind, number> {
-  const out: Record<TrashKind, number> = {note: 0, task: 0, checklist: 0, folder: 0, category: 0};
+  const out: Record<TrashKind, number> = {note: 0, task: 0, checklist: 0, folder: 0, category: 0, habit: 0, goal: 0, project: 0, event: 0};
   entries.forEach(e => (out[e.kind] += 1));
   return out;
 }

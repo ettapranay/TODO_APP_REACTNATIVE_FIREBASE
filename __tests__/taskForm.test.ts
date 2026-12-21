@@ -11,7 +11,10 @@ const ok = (): TaskForm => ({
   recurrence: null,
   folderId: null,
   categoryId: null,
+  projectId: null,
   subtasks: [],
+  dependsOn: [],
+  boardColumn: 'todo',
 });
 const issues = (v: unknown) => {
   const r = taskFormSchema.safeParse(v);

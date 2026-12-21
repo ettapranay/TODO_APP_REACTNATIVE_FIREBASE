@@ -2,7 +2,17 @@ import {AppState, type AppStateStatus} from 'react-native';
 import NetInfo, {type NetInfoState} from '@react-native-community/netinfo';
 import {NotSignedInError} from '../models/common';
 import {markDataChanged, notifyRemoteChange} from '../repositories/dataVersion';
-import {LocalCategoriesRepository, LocalChecklistsRepository, LocalFoldersRepository, LocalNotesRepository, LocalTasksRepository} from '../repositories/local/localRepos';
+import {
+  LocalCategoriesRepository,
+  LocalChecklistsRepository,
+  LocalEventsRepository,
+  LocalFoldersRepository,
+  LocalGoalsRepository,
+  LocalHabitsRepository,
+  LocalNotesRepository,
+  LocalProjectsRepository,
+  LocalTasksRepository,
+} from '../repositories/local/localRepos';
 import {useSyncStore} from '../store/syncStore';
 import {SyncEngine, type SyncResult} from './engine';
 import {firestoreRemote} from './firestoreRemote';
@@ -15,6 +25,10 @@ export interface Repos {
   checklists: LocalChecklistsRepository;
   folders: LocalFoldersRepository;
   categories: LocalCategoriesRepository;
+  habits: LocalHabitsRepository;
+  goals: LocalGoalsRepository;
+  projects: LocalProjectsRepository;
+  events: LocalEventsRepository;
 }
 
 const PUSH_DEBOUNCE_MS = 1_500;
@@ -58,6 +72,10 @@ class SyncRuntime {
       checklists: new LocalChecklistsRepository(store),
       folders: new LocalFoldersRepository(store),
       categories: new LocalCategoriesRepository(store),
+      habits: new LocalHabitsRepository(store),
+      goals: new LocalGoalsRepository(store),
+      projects: new LocalProjectsRepository(store),
+      events: new LocalEventsRepository(store),
     };
     this.engine = new SyncEngine(store, firestoreRemote, {isOnline: () => this.online && !this.paused});
 

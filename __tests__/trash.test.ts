@@ -52,6 +52,6 @@ describe('trash list helpers', () => {
     expect(sorted.map(x => x.title)).toEqual(['a', 'c', 'b', 'z']);
   });
   test('counts per kind', () => {
-    expect(countByKind([e('note', 'a', 1), e('note', 'b', 1), e('task', 'c', 1)])).toEqual({note: 2, task: 1, checklist: 0, folder: 0, category: 0});
+    expect(countByKind([e('note', 'a', 1), e('note', 'b', 1), e('task', 'c', 1)])).toEqual({note: 2, task: 1, checklist: 0, folder: 0, category: 0, habit: 0, goal: 0, project: 0, event: 0});
   });
 });

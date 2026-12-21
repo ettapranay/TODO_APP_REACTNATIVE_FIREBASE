@@ -1,6 +1,6 @@
-// Shared description of the five synchronised entity kinds. Pure (no React Native / Firebase imports).
-export type EntityKind = 'note' | 'task' | 'checklist' | 'folder' | 'category';
-export const KINDS: EntityKind[] = ['note', 'task', 'checklist', 'folder', 'category'];
+// Shared description of the synchronised entity kinds. Pure (no React Native / Firebase imports).
+export type EntityKind = 'note' | 'task' | 'checklist' | 'folder' | 'category' | 'habit' | 'goal' | 'project' | 'event';
+export const KINDS: EntityKind[] = ['note', 'task', 'checklist', 'folder', 'category', 'habit', 'goal', 'project', 'event'];
 
 export const COLLECTION: Record<EntityKind, string> = {
   note: 'notes',
@@ -8,6 +8,10 @@ export const COLLECTION: Record<EntityKind, string> = {
   checklist: 'checklists',
   folder: 'folders',
   category: 'categories',
+  habit: 'habits',
+  goal: 'goals',
+  project: 'projects',
+  event: 'events',
 };
 
 const BASE_FIELDS = ['createdAt', 'updatedAt', 'version', 'isDeleted', 'deletedAt'];
@@ -15,10 +19,17 @@ const BASE_FIELDS = ['createdAt', 'updatedAt', 'version', 'isDeleted', 'deletedA
 /** Exactly the fields stored in a Firestore document of each kind (= the key sets the security rules accept). */
 export const REMOTE_FIELDS: Record<EntityKind, string[]> = {
   note: ['title', 'content', 'contentFormat', 'color', 'isPinned', 'isArchived', 'folderId', 'categoryId', 'tags', ...BASE_FIELDS],
-  task: ['title', 'description', 'priority', 'status', 'isCompleted', 'startDate', 'dueDate', 'reminderAt', 'recurrence', 'folderId', 'categoryId', 'subtasks', 'completedAt', ...BASE_FIELDS],
+  task: [
+    'title', 'description', 'priority', 'status', 'isCompleted', 'startDate', 'dueDate', 'reminderAt', 'recurrence',
+    'folderId', 'categoryId', 'projectId', 'subtasks', 'dependsOn', 'boardColumn', 'completedAt', ...BASE_FIELDS,
+  ],
   checklist: ['title', 'description', 'items', 'moveCompleted', 'noteId', 'folderId', ...BASE_FIELDS],
   folder: ['name', 'color', ...BASE_FIELDS],
   category: ['name', 'color', ...BASE_FIELDS],
+  habit: ['title', 'description', 'frequency', 'byWeekday', 'byMonthday', 'color', 'folderId', 'isArchived', 'entries', ...BASE_FIELDS],
+  goal: ['title', 'description', 'targetDate', 'status', 'progressMode', 'manualProgressPercent', 'linkedTaskIds', 'folderId', ...BASE_FIELDS],
+  project: ['name', 'color', ...BASE_FIELDS],
+  event: ['title', 'description', 'startAt', 'endAt', 'allDay', 'location', 'color', 'folderId', 'reminderAt', 'recurrence', ...BASE_FIELDS],
 };
 
 /** Text-like fields: if both devices changed them differently the automatic merge keeps the server text and saves a copy of the local one. */
@@ -28,10 +39,29 @@ export const TEXT_FIELDS: Record<EntityKind, string[]> = {
   checklist: ['title', 'description', 'items'],
   folder: ['name'],
   category: ['name'],
+  habit: ['title', 'description'],
+  goal: ['title', 'description'],
+  project: ['name'],
+  event: ['title', 'description'],
 };
 
 /** A synchronised record as the app sees it (domain model + sync-independent fields). */
 export type Entity = {id: string; version: number; createdAt: Date; updatedAt: Date; isDeleted: boolean; deletedAt: Date | null} & Record<string, unknown>;
+
+/**
+ * Defaults for fields added to a kind AFTER records already existed (e.g. a task created before `projectId` /
+ * `dependsOn` / `boardColumn` existed). Applied on every read so old records behave exactly like a freshly created one -
+ * without a one-off migration that has to touch every stored row (local AND remote) the moment the field is introduced.
+ */
+const DEFAULTS: Partial<Record<EntityKind, Record<string, unknown>>> = {
+  task: {projectId: null, dependsOn: [], boardColumn: 'todo'},
+};
+export function withDefaults<T extends Record<string, unknown>>(kind: EntityKind, e: T): T {
+  const d = DEFAULTS[kind];
+  if (!d) return e;
+  const missing = Object.keys(d).filter(k => e[k] === undefined);
+  return missing.length ? ({...e, ...Object.fromEntries(missing.map(k => [k, d[k]]))} as T) : e;
+}
 
 // ---- JSON (de)serialisation that keeps Dates exact, including nested ones (recurrence.until) ----
 export const toJson = (e: unknown): string => JSON.stringify(e, (_k, v) => v);

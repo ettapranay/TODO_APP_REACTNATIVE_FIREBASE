@@ -7,7 +7,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useOnRemoteChange} from '../../hooks/useOnRemoteChange';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {MainStackParamList} from '../../navigation/types';
-import {ConflictError} from '../../models/common';
+import {BlockedError, ConflictError} from '../../models/common';
 import type {Task} from '../../models/task';
 import {TaskCard} from '../../components/TaskCard';
 import {useTaskList} from '../../hooks/useTaskList';
@@ -23,6 +23,7 @@ const EMPTY: Record<TaskView, {icon: string; title: string; hint: string}> = {
   upcoming: {icon: 'calendar-arrow-right', title: 'Nothing upcoming', hint: 'Tasks due tomorrow or later show up here.'},
   overdue: {icon: 'calendar-check-outline', title: 'Nothing overdue', hint: 'You are all caught up.'},
   important: {icon: 'flag-outline', title: 'No important tasks', hint: 'High and urgent priority tasks show up here.'},
+  blocked: {icon: 'link-variant', title: 'No blocked tasks', hint: 'Tasks waiting on another task show up here.'},
   completed: {icon: 'check-all', title: 'No completed tasks yet', hint: 'Completed tasks show up here.'},
 };
 
@@ -30,12 +31,12 @@ export function TasksScreen({navigation, route}: Props) {
   const theme = useTheme();
   const [view, setView] = useState<TaskView>(route.params?.view ?? 'all');
   const {items, loaded, refreshing, loadingMore, error, now, refresh, loadMore} = useTaskList(view);
-  const [toast, setToast] = useState<{text: string; undo?: () => Promise<void>} | null>(null);
+  const [toast, setToast] = useState<{text: string; action?: {label: string; onPress: () => Promise<void>}} | null>(null);
 
   useFocusEffect(useCallback(() => void refresh(), [refresh]));
   useOnRemoteChange(() => void refresh());
 
-  const guard = async (fn: () => Promise<unknown>, after?: {text: string; undo?: () => Promise<void>}) => {
+  const guard = async (fn: () => Promise<unknown>, after?: {text: string; action?: {label: string; onPress: () => Promise<void>}}) => {
     try {
       await fn();
       if (after) setToast(after);
@@ -45,20 +46,28 @@ export function TasksScreen({navigation, route}: Props) {
     await refresh();
   };
 
+  const complete = async (t: Task, force = false) => {
+    try {
+      const nextId = await tasksService.complete(t, {force});
+      if (nextId) {
+        const next = await tasksService.get(nextId);
+        setToast({text: next?.dueDate ? `Done. Next: ${formatDue(next.dueDate, new Date())}` : 'Done. Next occurrence created.'});
+      } else {
+        setToast({text: 'Task completed', action: {label: 'Undo', onPress: async () => void (await tasksService.reopen({...t, version: t.version + 1}))}});
+      }
+    } catch (e) {
+      if (e instanceof BlockedError) {
+        setToast({text: e.message, action: {label: 'Complete anyway', onPress: () => complete(t, true)}});
+      } else {
+        setToast({text: e instanceof ConflictError ? 'This task changed elsewhere. List refreshed.' : friendlyError(e)});
+      }
+    }
+    await refresh();
+  };
+
   const toggle = (t: Task) => {
     if (t.isCompleted) return guard(() => tasksService.reopen(t), {text: 'Task reopened'});
-    return guard(
-      async () => {
-        const nextId = await tasksService.complete(t);
-        if (nextId) {
-          const next = await tasksService.get(nextId);
-          setToast({text: next?.dueDate ? `Done. Next: ${formatDue(next.dueDate, new Date())}` : 'Done. Next occurrence created.'});
-        } else {
-          setToast({text: 'Task completed', undo: async () => void (await tasksService.reopen({...t, version: t.version + 1}))});
-        }
-      },
-      undefined,
-    );
+    return complete(t);
   };
 
   const sections = useMemo(() => {
@@ -113,6 +122,7 @@ export function TasksScreen({navigation, route}: Props) {
       <Appbar.Header>
         <Appbar.BackAction onPress={() => navigation.goBack()} />
         <Appbar.Content title="Tasks" />
+        <Appbar.Action icon="view-column-outline" onPress={() => navigation.navigate('Board')} testID="open-board" accessibilityLabel="Board" />
         <Appbar.Action icon="calendar-month-outline" onPress={() => navigation.navigate('Calendar')} testID="open-calendar" accessibilityLabel="Calendar" />
       </Appbar.Header>
       <View>
@@ -130,7 +140,7 @@ export function TasksScreen({navigation, route}: Props) {
         visible={!!toast}
         onDismiss={() => setToast(null)}
         duration={6000}
-        action={toast?.undo ? {label: 'Undo', onPress: () => guard(toast.undo!)} : undefined}>
+        action={toast?.action ? {label: toast.action.label, onPress: () => guard(toast.action!.onPress)} : undefined}>
         {toast?.text ?? ''}
       </Snackbar>
     </View>

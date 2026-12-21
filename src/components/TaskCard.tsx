@@ -55,6 +55,11 @@ export const TaskCard = memo(function TaskCard({task, now, onPress, onToggle, on
                 <Text variant="labelMedium" style={{color: muted, marginLeft: 3}}>{subDone}/{task.subtasks.length}</Text>
               </View>
             )}
+            {task.dependsOn.length > 0 && !task.isCompleted && (
+              <View style={styles.metaItem} testID="task-has-deps">
+                <MaterialDesignIcons name="link-variant" size={14} color={muted} />
+              </View>
+            )}
             {(task.status === 'in_progress' || task.status === 'cancelled') && (
               <Text variant="labelMedium" style={{color: muted}}>{statusLabel(task.status)}</Text>
             )}

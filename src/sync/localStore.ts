@@ -1,5 +1,5 @@
 import type {Db, Row, Scalar} from './db';
-import {REMOTE_FIELDS, parse, sameValue, stringify, type Entity, type EntityKind} from './kinds';
+import {REMOTE_FIELDS, parse, sameValue, stringify, withDefaults, type Entity, type EntityKind} from './kinds';
 import {mergeThreeWay} from './merge';
 import {MAX_ATTEMPTS, nextRetryAt} from './retry';
 import {newId} from '../utils/id';
@@ -65,14 +65,17 @@ function columnsOf(e: Entity): Record<string, Scalar> {
 }
 const COLS = ['isDeleted', 'isArchived', 'isPinned', 'isCompleted', 'folderId', 'categoryId', 'status', 'priority', 'title', 'createdAt', 'updatedAt', 'deletedAt', 'dueDate', 'completedAt'];
 
-const toSyncRow = (r: Row): SyncRow => ({
-  kind: r.kind as EntityKind,
-  id: r.id as string,
-  entity: parse<Entity>(r.json as string),
-  serverVersion: r.serverVersion as number,
-  dirty: r.dirty === 1,
-  base: r.baseJson ? parse<Entity>(r.baseJson as string) : null,
-});
+const toSyncRow = (r: Row): SyncRow => {
+  const kind = r.kind as EntityKind;
+  return {
+    kind,
+    id: r.id as string,
+    entity: withDefaults(kind, parse<Entity>(r.json as string)),
+    serverVersion: r.serverVersion as number,
+    dirty: r.dirty === 1,
+    base: r.baseJson ? withDefaults(kind, parse<Entity>(r.baseJson as string)) : null,
+  };
+};
 
 const IGNORED_FOR_EQUALITY = new Set(['version', 'updatedAt']);
 /** Do two entities have the same synchronised content? (ignores version and the server-controlled timestamp) */
@@ -126,7 +129,7 @@ export class LocalStore {
       sql += ' LIMIT ? OFFSET ?';
       params.push(o.limit, o.offset ?? 0);
     }
-    return (await this.db.all(sql, params)).map(r => parse<Entity>(r.json as string));
+    return (await this.db.all(sql, params)).map(r => withDefaults(kind, parse<Entity>(r.json as string)));
   }
   async count(kind: EntityKind, where?: string, params: Scalar[] = []): Promise<number> {
     const r = await this.db.all<{n: number}>(`SELECT COUNT(*) AS n FROM entities WHERE kind = ?${where ? ` AND (${where})` : ''}`, [kind, ...params]);

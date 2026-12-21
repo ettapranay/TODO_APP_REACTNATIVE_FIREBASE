@@ -15,6 +15,7 @@ type SettingsState = {
   notesLayout: NotesLayout; // notes list as one column or as a grid
   moveCompletedChecklistItems: boolean; // default for NEW checklists: completed items sink to the bottom
   trashRetentionDays: number; // trashed items are deleted automatically after this many days
+  appLockEnabled: boolean; // PIN lock on app background/cold start (see src/store/appLockStore.ts for the live locked/unlocked flag)
   hydrate: () => Promise<void>;
   setNotesLayout: (l: NotesLayout) => void;
   setThemeMode: (m: ThemeMode) => void;
@@ -23,11 +24,12 @@ type SettingsState = {
   setDefaultSort: (s: SortField) => void;
   setMoveCompletedChecklistItems: (v: boolean) => void;
   setTrashRetentionDays: (d: number) => void;
+  setAppLockEnabled: (v: boolean) => void;
 };
 
 const KEY = 'settings.v1';
 
-const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaultNoteColor' | 'defaultSort' | 'notesLayout' | 'moveCompletedChecklistItems' | 'trashRetentionDays'>) =>
+const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaultNoteColor' | 'defaultSort' | 'notesLayout' | 'moveCompletedChecklistItems' | 'trashRetentionDays' | 'appLockEnabled'>) =>
   AsyncStorage.setItem(
     KEY,
     JSON.stringify({
@@ -38,6 +40,7 @@ const persist = (s: Pick<SettingsState, 'themeMode' | 'onboardingSeen' | 'defaul
       notesLayout: s.notesLayout,
       moveCompletedChecklistItems: s.moveCompletedChecklistItems,
       trashRetentionDays: s.trashRetentionDays,
+      appLockEnabled: s.appLockEnabled,
     }),
   ).catch(() => {});
 
@@ -50,6 +53,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   notesLayout: 'list',
   moveCompletedChecklistItems: false,
   trashRetentionDays: DEFAULT_RETENTION_DAYS,
+  appLockEnabled: false,
   setNotesLayout: notesLayout => {
     set({notesLayout});
     persist(get());
@@ -67,6 +71,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           notesLayout: v.notesLayout === 'grid' ? 'grid' : 'list',
           moveCompletedChecklistItems: !!v.moveCompletedChecklistItems,
           trashRetentionDays: clampRetention(Number(v.trashRetentionDays ?? DEFAULT_RETENTION_DAYS)),
+          appLockEnabled: !!v.appLockEnabled,
         });
       }
     } catch {
@@ -96,6 +101,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setTrashRetentionDays: d => {
     set({trashRetentionDays: clampRetention(d)});
+    persist(get());
+  },
+  setAppLockEnabled: appLockEnabled => {
+    set({appLockEnabled});
     persist(get());
   },
 }));

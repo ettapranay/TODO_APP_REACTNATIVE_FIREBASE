@@ -1,7 +1,17 @@
 // The app talks to LOCAL-FIRST repositories (SQLite + sync queue). They keep the same method names as the Firestore repositories,
 // which remain available as `remote*` (used by the sync tests/dev tools and for data that is not synced: preferences, reminders).
 import {syncRuntime} from '../sync/runtime';
-import type {LocalCategoriesRepository, LocalChecklistsRepository, LocalFoldersRepository, LocalNotesRepository, LocalTasksRepository} from './local/localRepos';
+import type {
+  LocalCategoriesRepository,
+  LocalChecklistsRepository,
+  LocalEventsRepository,
+  LocalFoldersRepository,
+  LocalGoalsRepository,
+  LocalHabitsRepository,
+  LocalNotesRepository,
+  LocalProjectsRepository,
+  LocalTasksRepository,
+} from './local/localRepos';
 
 /** A stand-in that forwards every call to the repository of the currently signed-in user's database. */
 function lazy<T extends object>(get: () => T): T {
@@ -19,6 +29,10 @@ export const tasksRepository = lazy<LocalTasksRepository>(() => syncRuntime.repo
 export const checklistsRepository = lazy<LocalChecklistsRepository>(() => syncRuntime.repos().checklists);
 export const foldersRepository = lazy<LocalFoldersRepository>(() => syncRuntime.repos().folders);
 export const categoriesRepository = lazy<LocalCategoriesRepository>(() => syncRuntime.repos().categories);
+export const habitsRepository = lazy<LocalHabitsRepository>(() => syncRuntime.repos().habits);
+export const goalsRepository = lazy<LocalGoalsRepository>(() => syncRuntime.repos().goals);
+export const projectsRepository = lazy<LocalProjectsRepository>(() => syncRuntime.repos().projects);
+export const eventsRepository = lazy<LocalEventsRepository>(() => syncRuntime.repos().events);
 
 export {NotFoundError} from '../models/common';
 export {notesRepository as remoteNotesRepository} from './firestore/notesRepository';
@@ -27,6 +41,10 @@ export {
   foldersRepository as remoteFoldersRepository,
   categoriesRepository as remoteCategoriesRepository,
   checklistsRepository as remoteChecklistsRepository,
+  habitsRepository as remoteHabitsRepository,
+  goalsRepository as remoteGoalsRepository,
+  projectsRepository as remoteProjectsRepository,
+  eventsRepository as remoteEventsRepository,
   remindersRepository,
   preferencesRepository,
 } from './firestore/organizationRepositories';

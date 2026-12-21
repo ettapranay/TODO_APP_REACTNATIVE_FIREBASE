@@ -12,6 +12,17 @@ export interface BaseEntity {
 export type SortField = 'updatedAt' | 'createdAt' | 'title';
 export type SortDirection = 'asc' | 'desc';
 
+export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
+
+/** Shared by Task and Event. */
+export interface Recurrence {
+  freq: RecurrenceFreq;
+  interval: number; // every N units (1..365)
+  unit?: 'day' | 'week' | 'month' | 'year'; // required for 'custom'
+  byWeekday?: number[]; // 0=Sun..6=Sat, for weekly/custom-week
+  until?: Date | null;
+}
+
 export interface Page<T> {
   items: T[];
   /** Opaque cursor; pass back to fetch the next page. null when there are no more pages. */
@@ -42,5 +53,13 @@ export class NotFoundError extends Error {
   constructor(what: string) {
     super(`${what} not found`);
     this.name = 'NotFoundError';
+  }
+}
+
+/** Thrown when completing a task whose dependencies (`dependsOn`) are not all completed yet. */
+export class BlockedError extends Error {
+  constructor(public readonly blockingTitles: string[]) {
+    super(`Blocked by: ${blockingTitles.join(', ')}`);
+    this.name = 'BlockedError';
   }
 }

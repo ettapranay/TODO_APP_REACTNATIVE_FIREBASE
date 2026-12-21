@@ -1,8 +1,11 @@
 import {Share} from 'react-native';
+import {CachesDirectoryPath, writeFile} from '@dr.pogodin/react-native-fs';
+import RNShare from 'react-native-share';
 import {notesRepository} from '../../repositories';
 import type {Note, NoteInput} from '../../models/note';
 import type {PageRequest, SortField} from '../../models/common';
 import {EMPTY_DOC, richContentToPlain} from '../../utils/richText';
+import {noteToMarkdown, noteToPdfBytes} from '../../utils/noteExport';
 
 // Thin application layer between screens and the repository. M10 swaps the repository for a local-first (SQLite) one without
 // changing the screens.
@@ -50,4 +53,24 @@ export const notesService = {
   },
 
   emptyRichContent: () => JSON.stringify(EMPTY_DOC),
+
+  /** Writes a Markdown/PDF rendering of the note to a cache file and hands it to Android's share sheet. */
+  async exportMarkdown(n: Pick<Note, 'title' | 'content' | 'contentFormat'>) {
+    const name = safeFilename(n.title);
+    const path = `${CachesDirectoryPath}/${name}.md`;
+    await writeFile(path, noteToMarkdown(n), 'utf8');
+    await RNShare.open({url: `file://${path}`, type: 'text/markdown', filename: name, failOnCancel: false});
+  },
+  async exportPdf(n: Pick<Note, 'title' | 'content' | 'contentFormat'>) {
+    const name = safeFilename(n.title);
+    const path = `${CachesDirectoryPath}/${name}.pdf`;
+    const bytes = await noteToPdfBytes(n);
+    await writeFile(path, bytes.buffer as ArrayBuffer, 'ArrayBuffer');
+    await RNShare.open({url: `file://${path}`, type: 'application/pdf', filename: name, failOnCancel: false});
+  },
 };
+
+function safeFilename(title: string): string {
+  const base = title.trim().replace(/[^a-z0-9 _-]/gi, '').trim() || 'Untitled';
+  return base.slice(0, 60);
+}

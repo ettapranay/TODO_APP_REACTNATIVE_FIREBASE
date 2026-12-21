@@ -45,7 +45,10 @@ export const taskFormSchema = z
     recurrence: recurrenceSchema.nullable(),
     folderId: z.string().max(64).nullable(),
     categoryId: z.string().max(64).nullable(),
+    projectId: z.string().max(64).nullable(),
     subtasks: z.array(z.object({id: z.string(), title: z.string().trim().min(1).max(300), done: z.boolean()})).max(100, 'At most 100 subtasks'),
+    dependsOn: z.array(z.string().max(64)).max(20, 'At most 20 dependencies'),
+    boardColumn: z.enum(['backlog', 'todo', 'in_progress', 'review']),
   })
   .superRefine((v, ctx) => {
     if (v.startDate && v.dueDate && v.dueDate.getTime() < v.startDate.getTime()) {
@@ -62,6 +65,30 @@ export const taskFormSchema = z
     }
   });
 export type TaskForm = z.infer<typeof taskFormSchema>;
+
+// ---- event form ----
+export const eventFormSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Title is required').max(300, 'Max 300 characters'),
+    description: z.string().max(20000, 'Too long'),
+    startAt: z.date(),
+    endAt: z.date(),
+    allDay: z.boolean(),
+    location: z.string().max(100, 'Max 100 characters'),
+    color: z.string().max(20),
+    folderId: z.string().max(64).nullable(),
+    reminderAt: z.date().nullable(),
+    recurrence: recurrenceSchema.nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.endAt.getTime() < v.startAt.getTime()) {
+      ctx.addIssue({code: 'custom', path: ['endAt'], message: 'End time is before the start time'});
+    }
+    if (v.reminderAt && v.reminderAt.getTime() > v.startAt.getTime()) {
+      ctx.addIssue({code: 'custom', path: ['reminderAt'], message: 'Reminder is after the start time'});
+    }
+  });
+export type EventForm = z.infer<typeof eventFormSchema>;
 
 export const profileSchema = z.object({
   displayName: z.string().trim().min(1, 'Name is required').max(80, 'Max 80 characters'),
